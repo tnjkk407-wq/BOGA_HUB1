@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
+local VirtualUser = game:GetService("VirtualUser")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
@@ -13,13 +14,14 @@ gui.Parent = game:GetService("CoreGui")
 local C_Azul = Color3.fromRGB(0, 170, 255)
 local C_Verde = Color3.fromRGB(52, 199, 89)
 local C_Vermelho = Color3.fromRGB(255, 60, 60)
+local C_Laranja = Color3.fromRGB(255, 165, 0)
 local C_Fundo = Color3.fromRGB(18, 18, 22)
 local C_Hover = Color3.fromRGB(35, 35, 42)
 local C_Texto = Color3.fromRGB(240, 240, 240)
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 260, 0, 300)
-mainFrame.Position = UDim2.new(0.5, -130, 0.5, -150)
+mainFrame.Size = UDim2.new(0, 260, 0, 340)
+mainFrame.Position = UDim2.new(0.5, -130, 0.5, -170)
 mainFrame.BackgroundColor3 = C_Fundo
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = gui
@@ -39,7 +41,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 15, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "BOGA HUB | V2"
+title.Text = "BOGA HUB | V3"
 title.TextColor3 = C_Azul
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
@@ -62,8 +64,7 @@ content.Position = UDim2.new(0, 10, 0, 40)
 content.BackgroundTransparency = 1
 content.Parent = mainFrame
 
--- Variáveis de Estado
-local aimOn, invOn, espOn, hitboxOn = false, false, false, false
+local aimOn, invOn, hitboxOn, autoShootOn = false, false, false, false
 
 local function criarBotao(nome, yPos, corAtivado, callback)
     local btn = Instance.new("TextButton")
@@ -88,11 +89,70 @@ local function criarBotao(nome, yPos, corAtivado, callback)
     return btn
 end
 
+-- Botões de Ação (Clique Único)
+local function criarBotaoAcao(nome, yPos, cor, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 35)
+    btn.Position = UDim2.new(0, 0, 0, yPos)
+    btn.BackgroundColor3 = cor
+    btn.Text = nome
+    btn.TextColor3 = C_Texto
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = 12
+    btn.AutoButtonColor = false
+    btn.Parent = content
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    btn.MouseButton1Click:Connect(function()
+        btn.BackgroundColor3 = Color3.new(1,1,1)
+        task.wait(0.1)
+        btn.BackgroundColor3 = cor
+        callback()
+    end)
+end
+
 criarBotao("Aim Assist", 0, C_Azul, function(v) aimOn = v fov.Visible = v end)
 criarBotao("Inventário Overhead", 40, C_Verde, function(v) invOn = v end)
-criarBotao("ESP Box (Cores)", 80, C_Azul, function(v) espOn = v if not v then limparESP() end end)
-criarBotao("Hitbox Faca (Grande)", 120, C_Vermelho, function(v) hitboxOn = v end)
-criarBotao("Puxar Arma (Longe)", 160, Color3.fromRGB(255, 165, 0), function(v) puxarArmaAtivo = v end)
+criarBotao("Hitbox Faca (Grande)", 80, C_Vermelho, function(v) hitboxOn = v end)
+criarBotao("Auto-Shoot (Tiro Auto)", 120, Color3.fromRGB(200, 0, 255), function(v) autoShootOn = v end)
+
+-- Botões de Teletransporte
+criarBotaoAcao("TP para Pistola (Chão)", 170, C_Laranja, function()
+    local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("pistol")) then
+            if v.Parent == workspace or v.Parent.Name == "Workspace" then
+                hrp.CFrame = v.Handle.CFrame + Vector3.new(0, 3, 0)
+                break
+            end
+        end
+    end
+end)
+
+criarBotaoAcao("TP Longe do Xerife", 210, C_Laranja, function()
+    local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local bp = p:FindFirstChild("Backpack")
+            local temPistola = false
+            if bp then
+                for _, t in pairs(bp:GetChildren()) do
+                    if t:IsA("Tool") and (t.Name:lower():find("gun") or t.Name:lower():find("pistol")) then temPistola = true break end
+                end
+            end
+            for _, t in pairs(p.Character:GetChildren()) do
+                if t:IsA("Tool") and (t.Name:lower():find("gun") or t.Name:lower():find("pistol")) then temPistola = true break end
+            end
+            
+            if temPistola then
+                -- Teletransporta 50 studs pra trás (para longe)
+                hrp.CFrame = p.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, 50)
+                break
+            end
+        end
+    end
+end)
 
 -- FOV
 local fov = Instance.new("Frame")
@@ -112,9 +172,7 @@ fovStroke.Transparency = 0.3
 local dragging, dragInput, dragStart, startPos
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = mainFrame.Position
+        dragging = true dragStart = input.Position startPos = mainFrame.Position
     end
 end)
 UserInputService.InputChanged:Connect(function(input)
@@ -124,34 +182,28 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = false
-    end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
 end)
 
 -- Minimizar
 local minimizado = false
 minBtn.MouseButton1Click:Connect(function()
     minimizado = not minimizado
-    mainFrame.Size = minimizado and UDim2.new(0, 260, 0, 35) or UDim2.new(0, 260, 0, 300)
+    mainFrame.Size = minimizado and UDim2.new(0, 260, 0, 35) or UDim2.new(0, 260, 0, 340)
     content.Visible = not minimizado
     minBtn.Text = minimizado and "+" or "–"
 end)
 
--- Função que checa o inventário REAL (Mochila ou Mão)
+-- Função de Inventário
 local function getItems(plr)
     local temFaca, temPistola = false, false
     if not plr.Character then return temFaca, temPistola end
-    
-    -- Checa na mão
     for _, tool in pairs(plr.Character:GetChildren()) do
         if tool:IsA("Tool") then
             if tool.Name:lower():find("knife") or tool.Name:lower():find("faca") then temFaca = true end
             if tool.Name:lower():find("gun") or tool.Name:lower():find("pistol") or tool.Name:lower():find("pistola") then temPistola = true end
         end
     end
-    
-    -- Checa na mochila (Backpack)
     local bp = plr:FindFirstChild("Backpack")
     if bp then
         for _, tool in pairs(bp:GetChildren()) do
@@ -164,23 +216,15 @@ local function getItems(plr)
     return temFaca, temPistola
 end
 
--- ESP Box e Inventário
-local espCache = {}
-local function limparESP()
-    for _, v in pairs(espCache) do if v then v:Destroy() end end
-    espCache = {}
-end
-
-local function atualizarESP()
-    if not espOn and not invOn and not hitboxOn then return end
-
+-- Overhead e Hitbox
+local function atualizarVisual()
+    if not invOn and not hitboxOn then return end
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
             local hrp = p.Character:FindFirstChild("HumanoidRootPart")
             local head = p.Character:FindFirstChild("Head")
             local temFaca, temPistola = getItems(p)
             
-            -- Hitbox da Faca
             if hitboxOn and hrp and temFaca then
                 hrp.Size = Vector3.new(8, 8, 8)
                 hrp.Transparency = 0.5
@@ -189,49 +233,18 @@ local function atualizarESP()
                 hrp.Transparency = 1
             end
 
-            -- ESP Box
-            if espOn and hrp then
-                if not espCache[p] then
-                    local box = Instance.new("BoxHandleAdornment")
-                    box.Name = "BogaESP"
-                    box.Adornee = hrp
-                    box.AlwaysOnTop = true
-                    box.ZIndex = 5
-                    box.Size = Vector3.new(4, 6, 2)
-                    box.Parent = hrp
-                    espCache[p] = box
-                end
-                local corESP = Color3.fromRGB(255, 255, 255) -- Inocente
-                if temPistola then corESP = C_Azul end
-                if temFaca then corESP = C_Vermelho end
-                if espCache[p] then espCache[p].Color3 = corESP end
-            elseif not espOn and espCache[p] then
-                espCache[p]:Destroy()
-                espCache[p] = nil
-            end
-
-            -- Texto Overhead
             if invOn and head then
                 local bb = head:FindFirstChild("BogaBB")
                 if not bb then
                     bb = Instance.new("BillboardGui")
-                    bb.Name = "BogaBB"
-                    bb.Size = UDim2.new(0, 100, 0, 30)
-                    bb.StudsOffset = Vector3.new(0, 2, 0)
-                    bb.AlwaysOnTop = true
-                    bb.Parent = head
-                    local txt = Instance.new("TextLabel", bb)
-                    txt.Size = UDim2.new(1, 0, 1, 0)
-                    txt.BackgroundTransparency = 1
-                    txt.Font = Enum.Font.GothamBold
-                    txt.TextSize = 14
-                    txt.TextStrokeTransparency = 0.5
+                    bb.Name = "BogaBB" bb.Size = UDim2.new(0, 100, 0, 30) bb.StudsOffset = Vector3.new(0, 2, 0) bb.AlwaysOnTop = true bb.Parent = head
+                    local txt = Instance.new("TextLabel", bb) txt.Size = UDim2.new(1, 0, 1, 0) txt.BackgroundTransparency = 1 txt.Font = Enum.Font.GothamBold txt.TextSize = 14 txt.TextStrokeTransparency = 0.5
                 end
                 local txt = bb:FindFirstChildOfClass("TextLabel")
                 if txt then
-                    if temFaca then txt.Text = "🔪 Faca" txt.TextColor3 = C_Vermelho
-                    elseif temPistola then txt.Text = "🔫 Pistola" txt.TextColor3 = C_Azul
-                    else txt.Text = "Inocente" txt.TextColor3 = Color3.new(1,1,1) end
+                    if temFaca then txt.Text = "BOGAO DE FACA" txt.TextColor3 = C_Vermelho
+                    elseif temPistola then txt.Text = "BOGAO DE PISTOLA" txt.TextColor3 = C_Azul
+                    else txt.Text = "BOGAO inocente" txt.TextColor3 = Color3.new(1,1,1) end
                 end
             elseif not invOn and head then
                 local bb = head:FindFirstChild("BogaBB")
@@ -241,30 +254,11 @@ local function atualizarESP()
     end
 end
 
--- Puxar Arma (Xerife)
-local puxarArmaAtivo = false
-RunService.RenderStepped:Connect(function()
-    if puxarArmaAtivo and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-        local hrp = LocalPlayer.Character.HumanoidRootPart
-        for _, v in pairs(workspace:GetDescendants()) do
-            if v:IsA("Tool") and v.Parent == workspace then -- Arma no chão
-                if v.Name:lower():find("gun") or v.Name:lower():find("pistol") then
-                    local dist = (v.Handle.Position - hrp.Position).Magnitude
-                    if dist < 60 then -- Se estiver num raio de 60 studs
-                        v.Handle.CFrame = hrp.CFrame -- Puxa pra você
-                    end
-                end
-            end
-        end
-    end
-end)
-
--- Aim Assist
+-- Aim Assist Normal
 local function updateAim()
     if not aimOn then return end
     local alvo, menorDist = nil, 140
     local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
-
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
             local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("HumanoidRootPart")
@@ -273,24 +267,53 @@ local function updateAim()
                 local telaPos, naTela = Camera:WorldToViewportPoint(torso.Position)
                 if naTela then
                     local dist = (Vector2.new(telaPos.X, telaPos.Y) - centro).Magnitude
-                    if dist < menorDist then
-                        menorDist = dist
-                        alvo = torso
+                    if dist < menorDist then menorDist = dist alvo = torso end
+                end
+            end
+        end
+    end
+    if alvo then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.25) end
+end
+
+-- Auto Shoot (Atira sozinho no Assassino)
+local function updateAutoShoot()
+    if not autoShootOn then return end
+    local assassino = nil
+    
+    -- Procura quem tá com a faca
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local temFaca = getItems(p)
+            if temFaca then
+                local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("HumanoidRootPart")
+                if torso then
+                    local telaPos, naTela = Camera:WorldToViewportPoint(torso.Position)
+                    if naTela then
+                        assassino = torso
+                        break
                     end
                 end
             end
         end
     end
-    if alvo then
-        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.25)
+
+    if assassino then
+        -- Trava a mira nele e atira
+        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, assassino.Position), 0.5)
+        -- Simula o clique esquerdo do mouse
+        VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+        VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
     end
 end
 
-RunService.RenderStepped:Connect(updateAim)
+RunService.RenderStepped:Connect(function()
+    updateAim()
+    updateAutoShoot()
+end)
 
 -- Loop Principal
 task.spawn(function()
     while task.wait(0.3) do
-        pcall(atualizarESP) -- pcall para não crashar se o cara morrer
+        pcall(atualizarVisual)
     end
 end)

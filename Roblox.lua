@@ -1,7 +1,6 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
 local VirtualUser = game:GetService("VirtualUser")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
@@ -20,15 +19,14 @@ local C_Hover = Color3.fromRGB(35, 35, 42)
 local C_Texto = Color3.fromRGB(240, 240, 240)
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 260, 0, 340)
-mainFrame.Position = UDim2.new(0.5, -130, 0.5, -170)
+mainFrame.Size = UDim2.new(0, 260, 0, 300)
+mainFrame.Position = UDim2.new(0.5, -130, 0.5, -150)
 mainFrame.BackgroundColor3 = C_Fundo
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = gui
 Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
 local stroke = Instance.new("UIStroke", mainFrame)
-stroke.Color = C_Azul
-stroke.Thickness = 1.5
+stroke.Color = C_Azul stroke.Thickness = 1.5
 
 local header = Instance.new("Frame")
 header.Size = UDim2.new(1, 0, 0, 35)
@@ -41,7 +39,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 15, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "BOGA HUB | V3"
+title.Text = "BOGA HUB | V4"
 title.TextColor3 = C_Azul
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
@@ -64,7 +62,7 @@ content.Position = UDim2.new(0, 10, 0, 40)
 content.BackgroundTransparency = 1
 content.Parent = mainFrame
 
-local aimOn, invOn, hitboxOn, autoShootOn = false, false, false, false
+local aimOn, invOn, hitboxOn, autoXerifeOn, fugirXerifeOn = false, false, false, false, false
 
 local function criarBotao(nome, yPos, corAtivado, callback)
     local btn = Instance.new("TextButton")
@@ -78,7 +76,6 @@ local function criarBotao(nome, yPos, corAtivado, callback)
     btn.AutoButtonColor = false
     btn.Parent = content
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-
     local ativado = false
     btn.MouseButton1Click:Connect(function()
         ativado = not ativado
@@ -89,70 +86,11 @@ local function criarBotao(nome, yPos, corAtivado, callback)
     return btn
 end
 
--- Botões de Ação (Clique Único)
-local function criarBotaoAcao(nome, yPos, cor, callback)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 0, 35)
-    btn.Position = UDim2.new(0, 0, 0, yPos)
-    btn.BackgroundColor3 = cor
-    btn.Text = nome
-    btn.TextColor3 = C_Texto
-    btn.Font = Enum.Font.GothamSemibold
-    btn.TextSize = 12
-    btn.AutoButtonColor = false
-    btn.Parent = content
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-    btn.MouseButton1Click:Connect(function()
-        btn.BackgroundColor3 = Color3.new(1,1,1)
-        task.wait(0.1)
-        btn.BackgroundColor3 = cor
-        callback()
-    end)
-end
-
 criarBotao("Aim Assist", 0, C_Azul, function(v) aimOn = v fov.Visible = v end)
-criarBotao("Inventário Overhead", 40, C_Verde, function(v) invOn = v end)
-criarBotao("Hitbox Faca (Grande)", 80, C_Vermelho, function(v) hitboxOn = v end)
-criarBotao("Auto-Shoot (Tiro Auto)", 120, Color3.fromRGB(200, 0, 255), function(v) autoShootOn = v end)
-
--- Botões de Teletransporte
-criarBotaoAcao("TP para Pistola (Chão)", 170, C_Laranja, function()
-    local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-    for _, v in pairs(workspace:GetDescendants()) do
-        if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("pistol")) then
-            if v.Parent == workspace or v.Parent.Name == "Workspace" then
-                hrp.CFrame = v.Handle.CFrame + Vector3.new(0, 3, 0)
-                break
-            end
-        end
-    end
-end)
-
-criarBotaoAcao("TP Longe do Xerife", 210, C_Laranja, function()
-    local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character then
-            local bp = p:FindFirstChild("Backpack")
-            local temPistola = false
-            if bp then
-                for _, t in pairs(bp:GetChildren()) do
-                    if t:IsA("Tool") and (t.Name:lower():find("gun") or t.Name:lower():find("pistol")) then temPistola = true break end
-                end
-            end
-            for _, t in pairs(p.Character:GetChildren()) do
-                if t:IsA("Tool") and (t.Name:lower():find("gun") or t.Name:lower():find("pistol")) then temPistola = true break end
-            end
-            
-            if temPistola then
-                -- Teletransporta 50 studs pra trás (para longe)
-                hrp.CFrame = p.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, 50)
-                break
-            end
-        end
-    end
-end)
+criarBotao("Inventário", 40, C_Verde, function(v) invOn = v end)
+criarBotao("Hitbox Faca", 80, C_Vermelho, function(v) hitboxOn = v end)
+criarBotao("Auto-Xerife (TP + Tiro)", 120, C_Laranja, function(v) autoXerifeOn = v end)
+criarBotao("Fugir do Xerife", 160, Color3.fromRGB(200, 0, 255), function(v) fugirXerifeOn = v end)
 
 -- FOV
 local fov = Instance.new("Frame")
@@ -164,9 +102,7 @@ fov.Visible = false
 fov.Parent = gui
 Instance.new("UICorner", fov).CornerRadius = UDim.new(1, 0)
 local fovStroke = Instance.new("UIStroke", fov)
-fovStroke.Color = C_Azul
-fovStroke.Thickness = 1.5
-fovStroke.Transparency = 0.3
+fovStroke.Color = C_Azul fovStroke.Thickness = 1.5 fovStroke.Transparency = 0.3
 
 -- Arrastar
 local dragging, dragInput, dragStart, startPos
@@ -189,12 +125,11 @@ end)
 local minimizado = false
 minBtn.MouseButton1Click:Connect(function()
     minimizado = not minimizado
-    mainFrame.Size = minimizado and UDim2.new(0, 260, 0, 35) or UDim2.new(0, 260, 0, 340)
+    mainFrame.Size = minimizado and UDim2.new(0, 260, 0, 35) or UDim2.new(0, 260, 0, 300)
     content.Visible = not minimizado
     minBtn.Text = minimizado and "+" or "–"
 end)
 
--- Função de Inventário
 local function getItems(plr)
     local temFaca, temPistola = false, false
     if not plr.Character then return temFaca, temPistola end
@@ -216,104 +151,137 @@ local function getItems(plr)
     return temFaca, temPistola
 end
 
--- Overhead e Hitbox
-local function atualizarVisual()
-    if not invOn and not hitboxOn then return end
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character then
-            local hrp = p.Character:FindFirstChild("HumanoidRootPart")
-            local head = p.Character:FindFirstChild("Head")
-            local temFaca, temPistola = getItems(p)
-            
-            if hitboxOn and hrp and temFaca then
-                hrp.Size = Vector3.new(8, 8, 8)
-                hrp.Transparency = 0.5
-            elseif hrp and hrp.Size == Vector3.new(8,8,8) then
-                hrp.Size = Vector3.new(2, 2, 1)
-                hrp.Transparency = 1
-            end
-
-            if invOn and head then
-                local bb = head:FindFirstChild("BogaBB")
-                if not bb then
-                    bb = Instance.new("BillboardGui")
-                    bb.Name = "BogaBB" bb.Size = UDim2.new(0, 100, 0, 30) bb.StudsOffset = Vector3.new(0, 2, 0) bb.AlwaysOnTop = true bb.Parent = head
-                    local txt = Instance.new("TextLabel", bb) txt.Size = UDim2.new(1, 0, 1, 0) txt.BackgroundTransparency = 1 txt.Font = Enum.Font.GothamBold txt.TextSize = 14 txt.TextStrokeTransparency = 0.5
-                end
-                local txt = bb:FindFirstChildOfClass("TextLabel")
-                if txt then
-                    if temFaca then txt.Text = "BOGAO DE FACA" txt.TextColor3 = C_Vermelho
-                    elseif temPistola then txt.Text = "BOGAO DE PISTOLA" txt.TextColor3 = C_Azul
-                    else txt.Text = "BOGAO inocente" txt.TextColor3 = Color3.new(1,1,1) end
-                end
-            elseif not invOn and head then
-                local bb = head:FindFirstChild("BogaBB")
-                if bb then bb:Destroy() end
-            end
-        end
-    end
-end
-
--- Aim Assist Normal
-local function updateAim()
-    if not aimOn then return end
-    local alvo, menorDist = nil, 140
-    local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character then
-            local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("HumanoidRootPart")
-            local hum = p.Character:FindFirstChildOfClass("Humanoid")
-            if torso and hum and hum.Health > 0 then
-                local telaPos, naTela = Camera:WorldToViewportPoint(torso.Position)
-                if naTela then
-                    local dist = (Vector2.new(telaPos.X, telaPos.Y) - centro).Magnitude
-                    if dist < menorDist then menorDist = dist alvo = torso end
-                end
-            end
-        end
-    end
-    if alvo then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.25) end
-end
-
--- Auto Shoot (Atira sozinho no Assassino)
-local function updateAutoShoot()
-    if not autoShootOn then return end
-    local assassino = nil
-    
-    -- Procura quem tá com a faca
+local function acharAssassino()
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
             local temFaca = getItems(p)
             if temFaca then
+                return p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("HumanoidRootPart")
+            end
+        end
+    end
+    return nil
+end
+
+local function acharXerifeVivo()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local _, temPistola = getItems(p)
+            if temPistola then
+                return p
+            end
+        end
+    end
+    return nil
+end
+
+local function acharArmaNoChao()
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("pistol")) then
+            if v.Parent == workspace or v.Parent.Name == "Workspace" then
+                return v
+            end
+        end
+    end
+    return nil
+end
+
+-- Lógica Pesada (Auto-Xerife e Fugir)
+task.spawn(function()
+    while task.wait(0.2) do
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp then continue end
+
+        -- FUGIR DO XERIFE
+        if fugirXerifeOn and not autoXerifeOn then
+            local xerife = acharXerifeVivo()
+            if xerife and xerife.Character and xerife.Character:FindFirstChild("HumanoidRootPart") then
+                local dist = (hrp.Position - xerife.Character.HumanoidRootPart.Position).Magnitude
+                if dist < 40 then -- Se o xerife chegar perto
+                    hrp.CFrame = xerife.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, 60) -- Pula 60 studs pra trás
+                end
+            end
+        end
+
+        -- AUTO-XERIFE
+        if autoXerifeOn then
+            local armaChao = acharArmaNoChao()
+            if armaChao and armaChao:FindFirstChild("Handle") then
+                -- Teleporta EXATAMENTE em cima da pistola
+                hrp.CFrame = armaChao.Handle.CFrame
+            end
+        end
+    end
+end)
+
+-- Tiro Automático no Assassino
+RunService.RenderStepped:Connect(function()
+    -- Movimento normal da mira
+    if aimOn then
+        local alvo, menorDist = nil, 140
+        local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character then
                 local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("HumanoidRootPart")
-                if torso then
+                local hum = p.Character:FindFirstChildOfClass("Humanoid")
+                if torso and hum and hum.Health > 0 then
                     local telaPos, naTela = Camera:WorldToViewportPoint(torso.Position)
                     if naTela then
-                        assassino = torso
-                        break
+                        local dist = (Vector2.new(telaPos.X, telaPos.Y) - centro).Magnitude
+                        if dist < menorDist then menorDist = dist alvo = torso end
                     end
                 end
             end
         end
+        if alvo then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.25) end
     end
 
-    if assassino then
-        -- Trava a mira nele e atira
-        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, assassino.Position), 0.5)
-        -- Simula o clique esquerdo do mouse
-        VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-        VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+    -- Auto Tiro no Assassino
+    if autoXerifeOn then
+        local assassino = acharAssassino()
+        if assassino then
+            Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, assassino.Position), 0.5)
+            -- Simula o clique (Tiro)
+            VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+            VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+        end
     end
-end
-
-RunService.RenderStepped:Connect(function()
-    updateAim()
-    updateAutoShoot()
 end)
 
--- Loop Principal
+-- Loop Visual (Inventário e Hitbox)
 task.spawn(function()
     while task.wait(0.3) do
-        pcall(atualizarVisual)
+        pcall(function()
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer and p.Character then
+                    local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+                    local head = p.Character:FindFirstChild("Head")
+                    local temFaca, temPistola = getItems(p)
+                    
+                    if hitboxOn and hrp and temFaca then
+                        hrp.Size = Vector3.new(8, 8, 8) hrp.Transparency = 0.5
+                    elseif hrp and hrp.Size == Vector3.new(8,8,8) then
+                        hrp.Size = Vector3.new(2, 2, 1) hrp.Transparency = 1
+                    end
+
+                    if invOn and head then
+                        local bb = head:FindFirstChild("BogaBB")
+                        if not bb then
+                            bb = Instance.new("BillboardGui") bb.Name = "BogaBB" bb.Size = UDim2.new(0, 100, 0, 30) bb.StudsOffset = Vector3.new(0, 2, 0) bb.AlwaysOnTop = true bb.Parent = head
+                            local txt = Instance.new("TextLabel", bb) txt.Size = UDim2.new(1, 0, 1, 0) txt.BackgroundTransparency = 1 txt.Font = Enum.Font.GothamBold txt.TextSize = 14 txt.TextStrokeTransparency = 0.5
+                        end
+                        local txt = bb:FindFirstChildOfClass("TextLabel")
+                        if txt then
+                            if temFaca then txt.Text = "🔪 Faca" txt.TextColor3 = C_Vermelho
+                            elseif temPistola then txt.Text = "🔫 Pistola" txt.TextColor3 = C_Azul
+                            else txt.Text = "Inocente" txt.TextColor3 = Color3.new(1, 1, 1) end
+                        end
+                    elseif not invOn and head then
+                        local bb = head:FindFirstChild("BogaBB") if bb then bb:Destroy() end
+                    end
+                end
+            end
+        end)
     end
 end)

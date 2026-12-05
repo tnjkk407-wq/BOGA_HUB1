@@ -1,0 +1,31 @@
+local P,R,U,T,W=game:GetService("Players"),game:GetService("RunService"),game:GetService("UserInputService"),game:GetService("TweenService"),game:GetService("Workspace")
+local LP,C=W.LocalPlayer,W.CurrentCamera
+local G=gethui and gethui() or LP.PlayerGui
+if G:FindFirstChild("AA_UI")then G.AA_UI:Destroy()end
+local g=Instance.new("ScreenGui",G)g.Name="AA_UI"g.ResetOnSpawn=false g.IgnoreGuiInset=true g.DisplayOrder=999
+if syn and syn.protect_gui then syn.protect_gui(g)end
+local fov=Instance.new("Frame",g)fov.AnchorPoint=Vector2.new(.5,.5)fov.Position=UDim2.fromScale(.5,.5)fov.Size=UDim2.fromOffset(280,280)fov.BackgroundTransparency=1 fov.Visible=false
+local r=Instance.new("Frame",fov)r.Size=UDim2.fromScale(1,1)r.BackgroundTransparency=1 Instance.new("UICorner",r).CornerRadius=UDim.new(1,0)local s=Instance.new("UIStroke",r)s.Color=Color3.fromRGB(0,170,255)s.Thickness=1.5 s.Transparency=.3
+local p=Instance.new("Frame",g)p.Position=UDim2.fromOffset(20,20)p.Size=UDim2.fromOffset(270,180)p.BackgroundColor3=Color3.fromRGB(25,25,30)p.BorderSizePixel=0 p.ClipsDescendants=true Instance.new("UICorner",p).CornerRadius=UDim.new(0,10)local ps=Instance.new("UIStroke",p)ps.Color=Color3.fromRGB(50,50,60)
+local h=Instance.new("Frame",p)h.Size=UDim2.new(1,0,0,40)h.BackgroundColor3=Color3.fromRGB(35,35,42)h.BorderSizePixel=0 Instance.new("UICorner",h).CornerRadius=UDim.new(0,10)
+local ht=Instance.new("TextLabel",h)ht.Text=" ⚙ Painel"ht.Font=Enum.Font.GothamBold ht.TextSize=14 ht.TextColor3=Color3.new(1,1,1)ht.BackgroundTransparency=1 ht.TextXAlignment=Enum.TextXAlignment.Left ht.Position=UDim2.fromOffset(10,0)ht.Size=UDim2.fromScale(1,1)
+local mb=Instance.new("TextButton",h)mb.Text="–"mb.Font=Enum.Font.GothamBold mb.TextSize=18 mb.TextColor3=Color3.new(1,1,1)mb.BackgroundTransparency=1 mb.Size=UDim2.fromOffset(30,30)mb.AnchorPoint=Vector2.new(1,.5)mb.Position=UDim2.new(1,-5,.5,0)
+local aim,oh=false,false local cache={}
+local function row(y,txt,col,fn)
+local f=Instance.new("Frame",p)f.Size=UDim2.new(1,-16,0,55)f.Position=UDim2.fromOffset(8,y)f.BackgroundColor3=Color3.fromRGB(35,35,42)Instance.new("UICorner",f).CornerRadius=UDim.new(0,8)
+local l=Instance.new("TextLabel",f)l.Text=txt l.Font=Enum.Font.GothamSemibold l.TextSize=13 l.TextColor3=Color3.new(1,1,1)l.BackgroundTransparency=1 l.TextXAlignment=Enum.TextXAlignment.Left l.Position=UDim2.fromOffset(10,5)l.Size=UDim2.fromScale(.7,1)
+local tg=Instance.new("Frame",f)tg.AnchorPoint=Vector2.new(1,.5)tg.Position=UDim2.new(1,-10,.5,0)tg.Size=UDim2.fromOffset(40,22)tg.BackgroundColor3=Color3.fromRGB(60,60,70)Instance.new("UICorner",tg).CornerRadius=UDim.new(1,0)
+local kn=Instance.new("Frame",tg)kn.Size=UDim2.fromOffset(16,16)kn.Position=UDim2.fromOffset(3,3)kn.BackgroundColor3=Color3.new(1,1,1)Instance.new("UICorner",kn).CornerRadius=UDim.new(1,0)
+local bt=Instance.new("TextButton",f)bt.Text=""bt.BackgroundTransparency=1 bt.Size=UDim2.fromScale(1,1)
+bt.MouseButton1Click:Connect(function()local on=not aim if bt.Parent==tg.Parent then on=not oh end if txt:find("Mira")then aim=on else oh=on end T:Create(tg,TweenInfo.new(.2),{BackgroundColor3=on and col or Color3.fromRGB(60,60,70)}):Play()T:Create(kn,TweenInfo.new(.2),{Position=on and UDim2.fromOffset(21,3)or UDim2.fromOffset(3,3)}):Play()fn(on)end)end
+row(8,"Trava de Mira",Color3.fromRGB(0,170,255),function(v)aim=v fov.Visible=v end)
+row(68,"Inventário",Color3.fromRGB(52,199,89),function(v)oh=v for _,b in pairs(cache)do if b.Parent then b.Enabled=v end end end)
+mb.MouseButton1Click:Connect(function()local m=p.Size.Y.Offset>50 T:Create(p,TweenInfo.new(.2),{Size=m and UDim2.fromOffset(270,40)or UDim2.fromOffset(270,180)}):Play()mb.Text=m and "+"or"–"end)
+local d,dc
+h.InputBegan:Connect(function(i)if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then d={i.Position,p.Position}if dc then dc:Disconnect()end dc=U.InputChanged:Connect(function(x)if d and x.UserInputType==Enum.UserInputType.MouseMovement then local df=x.Position-d[1]p.Position=UDim2.new(d[2].X.Scale,d[2].X.Offset+df.X,d[2].Y.Scale,d[2].Y.Offset+df.Y)end end)end end)
+U.InputEnded:Connect(function(i)if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then d=nil if dc then dc:Disconnect()end end end)
+local SC=Vector2.new(C.ViewportSize.X/2,C.ViewportSize.Y/2)
+R.RenderStepped:Connect(function(dt)if not aim then return end local b,bd=nil,140 for _,pl in ipairs(P:GetPlayers())do if pl~=LP and not(LP.Team and pl.Team==LP.Team)then local c=pl.Character if c then local hu=c:FindFirstChild("Humanoid")local t=c:FindFirstChild("UpperTorso")or c:FindFirstChild("Torso")or c:FindFirstChild("HumanoidRootPart")if hu and t and hu.Health>0 then local sp,on=C:WorldToViewportPoint(t.Position)if on then local df=(Vector2.new(sp.X,sp.Y)-SC).Magnitude if df<bd then bd=df b=t end end end end end end if b then C.CFrame=C.CFrame:Lerp(CFrame.new(C.CFrame.Position,b.Position),math.clamp(.2*dt*60,0,1))end end)
+local function has(c,n)if not c then return false end local lw=n:lower()for _,o in ipairs(c:GetChildren())do if o:IsA("Tool")and o.Name:lower():find(lw,1,true)then return true end if o.Name:lower():find(lw,1,true)and o:IsA("ValueBase")then return true end end local hr=c:FindFirstChild("HumanoidRootPart")if hr and hr:GetAttribute(n)then return true end return false end
+task.spawn(function()while task.wait(.5)do if oh then for _,pl in ipairs(P:GetPlayers())do if pl~=LP then local c=pl.Character local hd2=c and c:FindFirstChild("Head")if hd2 then local b=cache[pl]if not b or not b.Parent then b=Instance.new("BillboardGui")b.Name="IO"b.Size=UDim2.fromOffset(160,30)b.StudsOffset=Vector3.new(0,2.3,0)b.AlwaysOnTop=true b.MaxDistance=400 b.Parent=hd2 local tx=Instance.new("TextLabel",b)tx.Name="T"tx.Size=UDim2.fromScale(1,1)tx.BackgroundTransparency=1 tx.Font=Enum.Font.GothamBold tx.TextSize=13 tx.TextColor3=Color3.new(1,1,1)tx.TextStrokeTransparency=.6 cache[pl]=b end local tx=b:FindFirstChild("T")if tx then local arr={}if has(c,"Faca")then table.insert(arr,"Faca")end if has(c,"Pistola")then table.insert(arr,"Pistola")end tx.Text=#arr>0 and table.concat(arr," • ")or"Sem itens"tx.TextColor3=#arr>0 and Color3.new(1,1,1)or Color3.fromRGB(150,150,150)end end end end end end end)
+print("AimAssist OK")

@@ -452,6 +452,7 @@ task.spawn(function()
 end)
 
 -- TP Xerife Morto
+-- TP XERIFE MORTO (GUN)
 task.spawn(function()
     while task.wait(0.5) do
         if tpGunOn then
@@ -475,4 +476,99 @@ task.spawn(function()
                             break
                         end
                     end
-                
+                end
+                if gunAchada then
+                    local pos = nil
+                    if gunAchada:FindFirstChild("Handle") then pos = gunAchada.Handle.Position
+                    elseif gunAchada:IsA("BasePart") then pos = gunAchada.Position end
+                    if pos then
+                        char:PivotTo(CFrame.new(pos + Vector3.new(0, 2, 0)))
+                        task.wait(0.2)
+                        gunAchada.Parent = LocalPlayer.Backpack
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- TP ALL (MURDER)
+task.spawn(function()
+    while task.wait(0.4) do
+        if tpAllOn then
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChild("HumanoidRootPart") then
+                local meuCargo = getCargo(LocalPlayer)
+                if meuCargo == "Murder" then
+                    local alvoMaisProximo = nil
+                    local menorDist = 9999
+                    for _, p in ipairs(Players:GetPlayers()) do
+                        if p ~= LocalPlayer and p.Character and getCargo(p) ~= "Murder" then
+                            local hrpAlvo = p.Character:FindFirstChild("HumanoidRootPart")
+                            local humAlvo = p.Character:FindFirstChildOfClass("Humanoid")
+                            if hrpAlvo and humAlvo and humAlvo.Health > 0 then
+                                local dist = (char.HumanoidRootPart.Position - hrpAlvo.Position).Magnitude
+                                if dist < menorDist then menorDist = dist alvoMaisProximo = hrpAlvo end
+                            end
+                        end
+                    end
+                    if alvoMaisProximo then char:PivotTo(alvoMaisProximo.CFrame * CFrame.new(0, 0, 3)) end
+                end
+            end
+        end
+    end
+end)
+
+-- TP XERIFE
+task.spawn(function()
+    while task.wait(0.4) do
+        if tpXerifeOn then
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChild("HumanoidRootPart") then
+                local meuCargo = getCargo(LocalPlayer)
+                if meuCargo == "Xerife" then
+                    for _, p in ipairs(Players:GetPlayers()) do
+                        if p ~= LocalPlayer and p.Character and getCargo(p) == "Murder" then
+                            local hrpMurder = p.Character:FindFirstChild("HumanoidRootPart")
+                            if hrpMurder then
+                                char:PivotTo(hrpMurder.CFrame * CFrame.new(0, 0, 3))
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- ESP
+local function updateESP()
+    if not espOn then return end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local head = p.Character:FindFirstChild("Head")
+            if head then
+                local bb = head:FindFirstChild("VampireBB")
+                if not bb then
+                    bb = Instance.new("BillboardGui")
+                    bb.Name = "VampireBB" bb.Size = UDim2.new(0, 150, 0, 50) bb.StudsOffset = Vector3.new(0, 2.5, 0) bb.AlwaysOnTop = true bb.Parent = head
+                    local txt = Instance.new("TextLabel", bb)
+                    txt.Size = UDim2.new(1, 0, 1, 0) txt.BackgroundTransparency = 1 txt.Font = Enum.Font.GothamBold txt.TextSize = 14 txt.TextStrokeTransparency = 0.5
+                end
+                local txt = bb:FindFirstChildOfClass("TextLabel")
+                local cargo = getCargo(p)
+                if txt then
+                    if cargo == "Murder" then txt.Text = "MURDER" txt.TextColor3 = C_Sangue 
+                    elseif cargo == "Xerife" then txt.Text = "XERIFE" txt.TextColor3 = C_Roxo 
+                    else txt.Text = "INOCENTE" txt.TextColor3 = C_Texto end
+                end
+            end
+        end
+    end
+end
+
+RunService.RenderStepped:Connect(updateAim)
+task.spawn(function()
+    while task.wait(0.5) do updateESP() end
+end)

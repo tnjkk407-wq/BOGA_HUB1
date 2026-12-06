@@ -262,13 +262,6 @@ end)
 criarBotao(pageMain, "Noclip (Atravessar)", 180, function(v) noclipOn = v end)
 criarBotao(pageMain, "Fling 500 (Arremessar)", 215, function(v) flingOn = v end)
 
-criarBotaoAcao(pageMain, "TP para o Chão (Desbugar)", 250, function() 
-    local char = LocalPlayer.Character
-    if char and char:FindFirstChild("HumanoidRootPart") then
-        char.HumanoidRootPart.CFrame = CFrame.new(char.HumanoidRootPart.Position.X, 50, char.HumanoidRootPart.Position.Z)
-    end
-end)
-
 -- ==========================================
 -- ABA TP JOGADORES
 -- ==========================================
@@ -297,7 +290,7 @@ local function atualizarListaTP()
     end
 end
 
-criarBotaoAcao(pageTP, "🔄 Atualizar Lista", 0, function()
+criarBotaoAcao(pageTP, "Atualizar Lista", 0, function()
     atualizarListaTP()
 end)
 
@@ -387,8 +380,8 @@ RunService.RenderStepped:Connect(function()
     if char then
         for _, tool in pairs(char:GetChildren()) do
             if tool:IsA("Tool") then
-                if tool.Name:lower() == "knife" then estouComFaca = true end
-                if tool.Name:lower() == "gun" then estouComPistola = true end
+                if tool.Name:lower() == "MURDER" then estouComFaca = true end
+                if tool.Name:lower() == "XERIFE" then estouComPistola = true end
             end
         end
     end
@@ -445,8 +438,8 @@ task.spawn(function()
                         end
                         local txt = bb:FindFirstChildOfClass("TextLabel")
                         if txt then
-                            if temFaca then txt.Text = "🔪 Knife" txt.TextColor3 = C_Vermelho
-                            elseif temPistola then txt.Text = "🔫 Gun" txt.TextColor3 = C_Azul
+                            if temFaca then txt.Text = "MURDER" txt.TextColor3 = C_Vermelho
+                            elseif temPistola then txt.Text = "XERIFE" txt.TextColor3 = C_Azul
                             else txt.Text = "Inocente" txt.TextColor3 = Color3.new(1, 1, 1) end
                         end
                     elseif not invOn and head then

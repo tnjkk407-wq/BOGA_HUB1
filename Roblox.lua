@@ -18,8 +18,8 @@ local C_Texto = Color3.fromRGB(220, 220, 220)
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "Main"
-mainFrame.Size = UDim2.new(0, 250, 0, 440)
-mainFrame.Position = UDim2.new(0.5, -125, 0.5, -220)
+mainFrame.Size = UDim2.new(0, 250, 0, 480)
+mainFrame.Position = UDim2.new(0.5, -125, 0.5, -240)
 mainFrame.BackgroundColor3 = C_Fundo
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = gui
@@ -86,6 +86,7 @@ local function criarBotao(nome, yPos, callback)
 end
 
 local aimOn, espOn, noclipOn, zonaSafeOn, hitboxOn, tpGunOn = false, false, false, false, false, false
+local tpAllOn, tpXerifeOn = false, false
 
 criarBotao("Aimbot (Gruda Todos)", 0, function(v) aimOn = v fov.Visible = v end)
 criarBotao("Boneco Gigante (Largo)", 40, function(v) hitboxOn = v end)
@@ -108,7 +109,9 @@ criarBotao("Speed 45", 120, function(v)
 end)
 criarBotao("Noclip (Atravessar)", 160, function(v) noclipOn = v end)
 criarBotao("TP ZonaSafe (Moedas)", 200, function(v) zonaSafeOn = v end)
-criarBotao("TP Xerife Morto (Pegar Gun)", 240, function(v) tpGunOn = v end)
+criarBotao("TP Xerife Morto (Gun)", 240, function(v) tpGunOn = v end)
+criarBotao("TP All (Matar Geral)", 280, function(v) tpAllOn = v end)
+criarBotao("TP Xerife (Atrás do Murder)", 320, function(v) tpXerifeOn = v end)
 
 local fov = Instance.new("Frame")
 fov.Size = UDim2.new(0, 280, 0, 280)
@@ -147,7 +150,7 @@ minBtn.MouseButton1Click:Connect(function()
         TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 35)}):Play()
         content.Visible = false minBtn.Text = "+"
     else
-        TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 440)}):Play()
+        TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 480)}):Play()
         content.Visible = true minBtn.Text = "–"
     end
 end)
@@ -236,7 +239,7 @@ local function updateAim()
     if alvo then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.35) end
 end
 
--- TP ZONASAFE (PEGAR MOEDAS)
+-- TP ZONASAFE (MOEDAS)
 task.spawn(function()
     while task.wait(0.1) do
         if zonaSafeOn then
@@ -260,33 +263,23 @@ task.spawn(function()
     end
 end)
 
--- TP XERIFE MORTO (PEGAR GUN)
+-- TP XERIFE MORTO (GUN)
 task.spawn(function()
     while task.wait(0.5) do
         if tpGunOn then
             local char = LocalPlayer.Character
             if char and char:FindFirstChild("HumanoidRootPart") then
                 local gunAchada = nil
-                -- Procura no mapa inteiro usando getnilinstances (para achar itens ocultos)
-                local function procurarNoMapa()
-                    if getnilinstances then
-                        for _, v in pairs(getnilinstances()) do
-                            pcall(function()
-                                if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("xerife") or v.Name:lower():find("pistol")) then
-                                    -- Se estiver solta no mapa (pai for Workspace)
-                                    if v.Parent == workspace then
-                                        gunAchada = v
-                                    end
-                                end
-                            end)
-                            if gunAchada then break end
-                        end
+                if getnilinstances then
+                    for _, v in pairs(getnilinstances()) do
+                        pcall(function()
+                            if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("xerife") or v.Name:lower():find("pistol")) then
+                                if v.Parent == workspace then gunAchada = v end
+                            end
+                        end)
+                        if gunAchada then break end
                     end
                 end
-                
-                procurarNoMapa()
-                
-                -- Se não achou nos nil, procura no workspace normal
                 if not gunAchada then
                     for _, v in pairs(workspace:GetDescendants()) do
                         if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("xerife")) then
@@ -295,18 +288,73 @@ task.spawn(function()
                         end
                     end
                 end
-                
                 if gunAchada then
                     local pos = nil
                     if gunAchada:FindFirstChild("Handle") then pos = gunAchada.Handle.Position
                     elseif gunAchada:IsA("BasePart") then pos = gunAchada.Position end
-                    
                     if pos then
-                        -- Teleporta em cima da arma
                         char:PivotTo(CFrame.new(pos + Vector3.new(0, 2, 0)))
                         task.wait(0.2)
-                        -- Força a arma a ir pra sua mochila
                         gunAchada.Parent = LocalPlayer.Backpack
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- TP ALL (MURDER - MATAR GERAL)
+task.spawn(function()
+    while task.wait(0.4) do
+        if tpAllOn then
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChild("HumanoidRootPart") then
+                local meuCargo = getCargo(LocalPlayer)
+                if meuCargo == "Murder" then
+                    local alvoMaisProximo = nil
+                    local menorDist = 9999
+                    
+                    for _, p in ipairs(Players:GetPlayers()) do
+                        if p ~= LocalPlayer and p.Character and getCargo(p) ~= "Murder" then
+                            local hrpAlvo = p.Character:FindFirstChild("HumanoidRootPart")
+                            local humAlvo = p.Character:FindFirstChildOfClass("Humanoid")
+                            if hrpAlvo and humAlvo and humAlvo.Health > 0 then
+                                local dist = (char.HumanoidRootPart.Position - hrpAlvo.Position).Magnitude
+                                if dist < menorDist then
+                                    menorDist = dist
+                                    alvoMaisProximo = hrpAlvo
+                                end
+                            end
+                        end
+                    end
+                    
+                    if alvoMaisProximo then
+                        -- Teleporta ATRÁS do alvo
+                        char:PivotTo(alvoMaisProximo.CFrame * CFrame.new(0, 0, 3))
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- TP XERIFE (ATRÁS DO MURDER)
+task.spawn(function()
+    while task.wait(0.4) do
+        if tpXerifeOn then
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChild("HumanoidRootPart") then
+                local meuCargo = getCargo(LocalPlayer)
+                if meuCargo == "Xerife" then
+                    for _, p in ipairs(Players:GetPlayers()) do
+                        if p ~= LocalPlayer and p.Character and getCargo(p) == "Murder" then
+                            local hrpMurder = p.Character:FindFirstChild("HumanoidRootPart")
+                            if hrpMurder then
+                                -- Teleporta ATRÁS do Murder
+                                char:PivotTo(hrpMurder.CFrame * CFrame.new(0, 0, 3))
+                                break
+                            end
+                        end
                     end
                 end
             end

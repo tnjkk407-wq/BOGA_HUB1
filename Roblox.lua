@@ -37,7 +37,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 15, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "BOGA HUB | v1.1"
+title.Text = "BOGA HUB | MM2"
 title.TextColor3 = C_Azul
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
@@ -87,7 +87,7 @@ end
 criarBotao("Aim Assist", 0, function(v) aimOn = v fov.Visible = v end)
 criarBotao("Inventário", 40, function(v) invOn = v end)
 criarBotao("Hitbox Faca", 80, function(v) hitboxOn = v end)
-criarBotao("Auto-Xerife (TP + Ímã)", 120, function(v) autoXerifeOn = v end)
+criarBotao("Pegar Gun (MM2)", 120, function(v) autoXerifeOn = v end)
 
 -- FOV
 local fov = Instance.new("Frame")
@@ -132,83 +132,63 @@ local function getItems(plr)
     if not plr.Character then return temFaca, temPistola end
     for _, tool in pairs(plr.Character:GetChildren()) do
         if tool:IsA("Tool") then
-            if tool.Name:lower():find("knife") or tool.Name:lower():find("faca") then temFaca = true end
-            if tool.Name:lower():find("gun") or tool.Name:lower():find("pistol") or tool.Name:lower():find("pistola") then temPistola = true end
+            if tool.Name:lower() == "knife" then temFaca = true end
+            if tool.Name:lower() == "gun" then temPistola = true end
         end
     end
     local bp = plr:FindFirstChild("Backpack")
     if bp then
         for _, tool in pairs(bp:GetChildren()) do
             if tool:IsA("Tool") then
-                if tool.Name:lower():find("knife") or tool.Name:lower():find("faca") then temFaca = true end
-                if tool.Name:lower():find("gun") or tool.Name:lower():find("pistol") or tool.Name:lower():find("pistola") then temPistola = true end
+                if tool.Name:lower() == "knife" then temFaca = true end
+                if tool.Name:lower() == "gun" then temPistola = true end
             end
         end
     end
     return temFaca, temPistola
 end
 
--- Loop Pesado do Auto-Xerife (Usando funções de Executor)
+-- Loop Pesado do Auto-Xerife (Focado no MM2)
 task.spawn(function()
-    while task.wait(0.1) do
+    while task.wait(0.2) do
         if not autoXerifeOn then continue end
         local char = LocalPlayer.Character
         if not char then continue end
-        local hrp = char:FindFirstChild("HumanoidRootPart")
-        if not hrp then continue end
         
         local armaAchada = nil
         
-        -- Tenta usar getnilinstances (Função de Executor) para achar itens ocultos
-        local locaisParaProcurar = {workspace}
-        if getnilinstances then
-            table.insert(locaisParaProcurar, getnilinstances())
-        end
-        
-        for _, container in pairs(locaisParaProcurar) do
-            if type(container) == "table" then
-                for _, v in pairs(container) do
-                    if v.Name and (v.Name:lower():find("gun") or v.Name:lower():find("pistol") or v.Name:lower():find("arma")) then
-                        if (v:IsA("Tool") or v:IsA("Part") or v:IsA("MeshPart")) then
-                            -- Se estiver solto no jogo (não na mochila de ninguém)
-                            if v.Parent == workspace or (v.Parent and v.Parent.Name == "Workspace") then
-                                armaAchada = v
-                                break
-                            end
-                        end
-                    end
-                end
-            else
-                for _, v in pairs(container:GetDescendants()) do
-                    if v.Name:lower():find("gun") or v.Name:lower():find("pistol") or v.Name:lower():find("arma") then
-                        if v:IsA("Tool") or v:IsA("Part") or v:IsA("MeshPart") then
-                            if v.Parent == workspace or (v.Parent and v.Parent.Name == "Workspace") then
-                                armaAchada = v
-                                break
-                            end
-                        end
-                    end
-                end
+        -- Procura a Gun no workspace
+        for _, v in pairs(workspace:GetDescendants()) do
+            if v.Name:lower() == "gun" and (v:IsA("Tool") or v:IsA("Part") or v:IsA("MeshPart")) then
+                armaAchada = v
+                break
             end
         end
         
-        -- Se achou a arma, faz o TP
         if armaAchada then
-            local posArma = nil
+            local pos = nil
             if armaAchada:IsA("Tool") and armaAchada:FindFirstChild("Handle") then
-                posArma = armaAchada.Handle.Position
+                pos = armaAchada.Handle.Position
             elseif armaAchada:IsA("BasePart") then
-                posArma = armaAchada.Position
+                pos = armaAchada.Position
             end
 
-            if posArma then
-                -- Teletransporte forçado
-                char:PivotTo(CFrame.new(posArma))
-                -- Puxa a arma
-                if armaAchada:IsA("Tool") and armaAchada:FindFirstChild("Handle") then
-                    armaAchada.Handle.CFrame = hrp.CFrame
-                elseif armaAchada:IsA("BasePart") then
-                    armaAchada.CFrame = hrp.CFrame
+            if pos then
+                -- 1. Teleporta pra cima da arma
+                char:PivotTo(CFrame.new(pos))
+                
+                -- 2. Simula o botão E (para pegar o item no MM2)
+                task.wait(0.1)
+                VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+                VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+                
+                -- 3. Se tiver ProximityPrompt (o "E" na tela), aperta
+                local prompt = armaAchada:FindFirstChildOfClass("ProximityPrompt")
+                if prompt then
+                    fireproximityprompt(prompt)
+                elseif armaAchada:IsA("Tool") then
+                    -- Se for Tool, puxa pro inventário (muitas vezes só de chegar perto já pega)
+                    armaAchada.Parent = char
                 end
             end
         end
@@ -224,8 +204,8 @@ RunService.RenderStepped:Connect(function()
     if char then
         for _, tool in pairs(char:GetChildren()) do
             if tool:IsA("Tool") then
-                if tool.Name:lower():find("knife") or tool.Name:lower():find("faca") then estouComFaca = true end
-                if tool.Name:lower():find("gun") or tool.Name:lower():find("pistol") or tool.Name:lower():find("pistola") then estouComPistola = true end
+                if tool.Name:lower() == "knife" then estouComFaca = true end
+                if tool.Name:lower() == "gun" then estouComPistola = true end
             end
         end
     end
@@ -293,8 +273,8 @@ task.spawn(function()
                         end
                         local txt = bb:FindFirstChildOfClass("TextLabel")
                         if txt then
-                            if temFaca then txt.Text = "🔪 Faca" txt.TextColor3 = C_Vermelho
-                            elseif temPistola then txt.Text = "🔫 Pistola" txt.TextColor3 = C_Azul
+                            if temFaca then txt.Text = "🔪 Knife" txt.TextColor3 = C_Vermelho
+                            elseif temPistola then txt.Text = "🔫 Gun" txt.TextColor3 = C_Azul
                             else txt.Text = "Inocente" txt.TextColor3 = Color3.new(1, 1, 1) end
                         end
                     elseif not invOn and head then

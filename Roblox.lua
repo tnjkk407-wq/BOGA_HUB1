@@ -10,6 +10,7 @@ gui.Name = "VampireMurder_UI"
 gui.ResetOnSpawn = false
 gui.Parent = game:GetService("CoreGui")
 
+-- Cores Tema Vampiro
 local C_Sangue = Color3.fromRGB(180, 0, 0)
 local C_Roxo = Color3.fromRGB(120, 0, 180)
 local C_Fundo = Color3.fromRGB(10, 5, 10)
@@ -88,7 +89,7 @@ end
 local aimOn, espOn, noclipOn, autoPlayOn, hitboxOn = false, false, false, false, false
 
 criarBotao("Aimbot (Gruda Todos)", 0, function(v) aimOn = v fov.Visible = v end)
-criarBotao("Hitbox Real (Faca/Tiro)", 40, function(v) hitboxOn = v end)
+criarBotao("Boneco Gigante (Largo)", 40, function(v) hitboxOn = v end)
 criarBotao("ESP (Ver Cargos)", 80, function(v) 
     espOn = v
     if not v then
@@ -188,35 +189,49 @@ local function getCargo(plr)
     return "Inocente"
 end
 
--- HITBOX REAL (CRIA UMA PEÇA INVISÍVEL GIGANTE)
+-- ==========================================
+-- BONECO GIGANTE (HITBOX DE VERDADE)
+-- ==========================================
 RunService.Stepped:Connect(function()
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
+            local hum = p.Character:FindFirstChildOfClass("Humanoid")
             local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+            local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso")
+            local head = p.Character:FindFirstChild("Head")
             
-            if hrp then
-                local hitbox = hrp:FindFirstChild("VampireHitbox")
-                
+            if hum and hrp then
                 if hitboxOn then
-                    if not hitbox then
-                        -- Cria a hitbox invisível gigante
-                        hitbox = Instance.new("Part")
-                        hitbox.Name = "VampireHitbox"
-                        hitbox.Size = Vector3.new(10, 10, 10)
-                        hitbox.Transparency = 0.5 -- Deixa visível para você ver
-                        hitbox.Color = Color3.fromRGB(255, 0, 0)
-                        hitbox.Material = Enum.Material.Neon
-                        hitbox.CanCollide = false
-                        hitbox.Anchored = true
-                        hitbox.Massless = true
-                        hitbox.Parent = hrp
+                    -- Deixa o Humanoid inteiro gigante (ScaleTo)
+                    pcall(function() hum:ScaleTo(3) end) -- 3x o tamanho normal
+                    
+                    -- Força o Torso e HRP a ficarem LARGOS
+                    if hrp then
+                        hrp.Size = Vector3.new(12, 12, 12)
+                        hrp.Transparency = 0.5
+                        hrp.CanCollide = false
                     end
-                    -- Atualiza a posição da hitbox para seguir o cara
-                    hitbox.CFrame = hrp.CFrame
+                    if torso then
+                        torso.Size = Vector3.new(10, 10, 10)
+                        torso.Transparency = 0.5
+                    end
+                    if head then
+                        head.Size = Vector3.new(6, 6, 6)
+                    end
                 else
-                    -- Se desligou, deleta a hitbox
-                    if hitbox then
-                        hitbox:Destroy()
+                    -- Volta ao normal
+                    pcall(function() hum:ScaleTo(1) end)
+                    
+                    if hrp and hrp.Size == Vector3.new(12, 12, 12) then
+                        hrp.Size = Vector3.new(2, 2, 1)
+                        hrp.Transparency = 1
+                    end
+                    if torso and torso.Size == Vector3.new(10, 10, 10) then
+                        torso.Size = Vector3.new(2, 2, 1)
+                        torso.Transparency = 0
+                    end
+                    if head and head.Size == Vector3.new(6, 6, 6) then
+                        head.Size = Vector3.new(1, 1, 1)
                     end
                 end
             end
@@ -258,37 +273,17 @@ task.spawn(function()
             local char = LocalPlayer.Character
             if char and char:FindFirstChild("HumanoidRootPart") then
                 local moedaAchada = nil
-                
-                local function procurar(container)
-                    for _, v in pairs(container:GetDescendants()) do
-                        if v:IsA("BasePart") or v:IsA("MeshPart") then
-                            local n = v.Name:lower()
-                            if n:find("coin") or n:find("moeda") or n:find("cash") or n:find("money") or n == "part" then
-                                if v.Size.Magnitude < 5 then
-                                    moedaAchada = v
-                                    break
-                                end
+                for _, v in pairs(workspace:GetDescendants()) do
+                    if v:IsA("BasePart") or v:IsA("MeshPart") then
+                        local n = v.Name:lower()
+                        if n:find("coin") or n:find("moeda") or n:find("cash") or n:find("money") or n == "part" then
+                            if v.Size.Magnitude < 5 then
+                                moedaAchada = v
+                                break
                             end
                         end
                     end
                 end
-                
-                procurar(workspace)
-                
-                if not moedaAchada and getnilinstances then
-                    for _, v in pairs(getnilinstances()) do
-                        pcall(function()
-                            if (v:IsA("BasePart") or v:IsA("MeshPart")) and v.Parent == workspace then
-                                local n = v.Name:lower()
-                                if n:find("coin") or n:find("moeda") or n == "part" then
-                                    moedaAchada = v
-                                end
-                            end
-                        end)
-                        if moedaAchada then break end
-                    end
-                end
-                
                 if moedaAchada then
                     char:PivotTo(CFrame.new(moedaAchada.Position + Vector3.new(0, 3, 0)))
                 end

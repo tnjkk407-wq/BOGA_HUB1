@@ -10,7 +10,6 @@ gui.Name = "BogaHub_UI"
 gui.ResetOnSpawn = false
 gui.Parent = game:GetService("CoreGui")
 
--- Cores declaradas corretamente
 local C_Azul = Color3.fromRGB(0, 170, 255)
 local C_Vermelho = Color3.fromRGB(255, 60, 60)
 local C_Fundo = Color3.fromRGB(18, 18, 22)
@@ -38,7 +37,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 15, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "BOGA HUB | v1.0"
+title.Text = "BOGA HUB | v1.1"
 title.TextColor3 = C_Azul
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
@@ -88,7 +87,7 @@ end
 criarBotao("Aim Assist", 0, function(v) aimOn = v fov.Visible = v end)
 criarBotao("Inventário", 40, function(v) invOn = v end)
 criarBotao("Hitbox Faca", 80, function(v) hitboxOn = v end)
-criarBotao("Auto-Xerife (Só Arma no Chão)", 120, function(v) autoXerifeOn = v end)
+criarBotao("Auto-Xerife (TP + Ímã)", 120, function(v) autoXerifeOn = v end)
 
 -- FOV
 local fov = Instance.new("Frame")
@@ -149,29 +148,69 @@ local function getItems(plr)
     return temFaca, temPistola
 end
 
--- Loop Pesado do Auto-Xerife (APENAS ARMA NO CHÃO)
+-- Loop Pesado do Auto-Xerife (Usando funções de Executor)
 task.spawn(function()
     while task.wait(0.1) do
         if not autoXerifeOn then continue end
         local char = LocalPlayer.Character
         if not char then continue end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if not hrp then continue end
         
-        local posicaoArma = nil
+        local armaAchada = nil
         
-        -- Procura APENAS arma caída no chão (parent = workspace)
-        for _, v in pairs(workspace:GetChildren()) do
-            if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("pistol")) then
-                local handle = v:FindFirstChild("Handle")
-                if handle then
-                    posicaoArma = handle.Position
-                    break
+        -- Tenta usar getnilinstances (Função de Executor) para achar itens ocultos
+        local locaisParaProcurar = {workspace}
+        if getnilinstances then
+            table.insert(locaisParaProcurar, getnilinstances())
+        end
+        
+        for _, container in pairs(locaisParaProcurar) do
+            if type(container) == "table" then
+                for _, v in pairs(container) do
+                    if v.Name and (v.Name:lower():find("gun") or v.Name:lower():find("pistol") or v.Name:lower():find("arma")) then
+                        if (v:IsA("Tool") or v:IsA("Part") or v:IsA("MeshPart")) then
+                            -- Se estiver solto no jogo (não na mochila de ninguém)
+                            if v.Parent == workspace or (v.Parent and v.Parent.Name == "Workspace") then
+                                armaAchada = v
+                                break
+                            end
+                        end
+                    end
+                end
+            else
+                for _, v in pairs(container:GetDescendants()) do
+                    if v.Name:lower():find("gun") or v.Name:lower():find("pistol") or v.Name:lower():find("arma") then
+                        if v:IsA("Tool") or v:IsA("Part") or v:IsA("MeshPart") then
+                            if v.Parent == workspace or (v.Parent and v.Parent.Name == "Workspace") then
+                                armaAchada = v
+                                break
+                            end
+                        end
+                    end
                 end
             end
         end
         
-        -- Se achou arma no chão, teleporta. Se não, não faz NADA.
-        if posicaoArma then
-            char:PivotTo(CFrame.new(posicaoArma))
+        -- Se achou a arma, faz o TP
+        if armaAchada then
+            local posArma = nil
+            if armaAchada:IsA("Tool") and armaAchada:FindFirstChild("Handle") then
+                posArma = armaAchada.Handle.Position
+            elseif armaAchada:IsA("BasePart") then
+                posArma = armaAchada.Position
+            end
+
+            if posArma then
+                -- Teletransporte forçado
+                char:PivotTo(CFrame.new(posArma))
+                -- Puxa a arma
+                if armaAchada:IsA("Tool") and armaAchada:FindFirstChild("Handle") then
+                    armaAchada.Handle.CFrame = hrp.CFrame
+                elseif armaAchada:IsA("BasePart") then
+                    armaAchada.CFrame = hrp.CFrame
+                end
+            end
         end
     end
 end)
@@ -191,7 +230,6 @@ RunService.RenderStepped:Connect(function()
         end
     end
 
-    -- Aimbot normal (só com faca ou pistola)
     if aimOn and (estouComFaca or estouComPistola) then
         local alvo, menorDist = nil, 140
         local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
@@ -211,7 +249,6 @@ RunService.RenderStepped:Connect(function()
         if alvo then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.25) end
     end
 
-    -- Auto Tiro (só se tiver com a pistola na mão)
     if autoXerifeOn and estouComPistola then
         local assassino = nil
         for _, p in ipairs(Players:GetPlayers()) do

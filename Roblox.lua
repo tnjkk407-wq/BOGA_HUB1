@@ -17,8 +17,8 @@ local C_Hover = Color3.fromRGB(35, 35, 42)
 local C_Texto = Color3.fromRGB(240, 240, 240)
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 300, 0, 400)
-mainFrame.Position = UDim2.new(0.5, -150, 0.5, -200)
+mainFrame.Size = UDim2.new(0, 300, 0, 420)
+mainFrame.Position = UDim2.new(0.5, -150, 0.5, -210)
 mainFrame.BackgroundColor3 = C_Fundo
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = gui
@@ -38,7 +38,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 15, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "BOGA HUB | v4.0"
+title.Text = "BOGA HUB | v5.0"
 title.TextColor3 = C_Azul
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
@@ -80,7 +80,7 @@ tabContainer.Parent = mainFrame
 
 local function criarAba(nome, xPos, callback)
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 85, 1, 0)
+    btn.Size = UDim2.new(0, 135, 1, 0)
     btn.Position = UDim2.new(0, xPos, 0, 0)
     btn.BackgroundColor3 = C_Hover
     btn.Text = nome
@@ -94,7 +94,7 @@ local function criarAba(nome, xPos, callback)
     return btn
 end
 
--- Conteúdo das Abas
+-- Páginas
 local pageMain = Instance.new("ScrollingFrame")
 pageMain.Size = UDim2.new(1, -20, 1, -80)
 pageMain.Position = UDim2.new(0, 10, 0, 75)
@@ -103,30 +103,21 @@ pageMain.ScrollBarThickness = 3
 pageMain.CanvasSize = UDim2.new(0, 0, 0, 450)
 pageMain.Parent = mainFrame
 
-local pageSkin = pageMain:Clone()
-pageSkin.Name = "PageSkin"
-pageSkin.Visible = false
-pageSkin.CanvasSize = UDim2.new(0, 0, 0, 300)
-pageSkin.Parent = mainFrame
+local pageTP = pageMain:Clone()
+pageTP.Name = "PageTP"
+pageTP.Visible = false
+pageTP.CanvasSize = UDim2.new(0, 0, 0, 500)
+pageTP.Parent = mainFrame
 
-local pageChat = pageMain:Clone()
-pageChat.Name = "PageChat"
-pageChat.Visible = false
-pageChat.CanvasSize = UDim2.new(0, 0, 0, 200)
-pageChat.Parent = mainFrame
-
--- Lógica de Trocar Aba
 criarAba("Principal", 0, function()
-    pageMain.Visible = true pageSkin.Visible = false pageChat.Visible = false
+    pageMain.Visible = true pageTP.Visible = false
 end)
-criarAba("Skins/Emotes", 90, function()
-    pageMain.Visible = false pageSkin.Visible = true pageChat.Visible = false
-end)
-criarAba("Chat", 180, function()
-    pageMain.Visible = false pageSkin.Visible = false pageChat.Visible = true
+criarAba("TP Jogadores", 145, function()
+    pageMain.Visible = false pageTP.Visible = true
+    atualizarListaTP() -- Atualiza a lista ao abrir
 end)
 
--- FUNÇÕES DE CRIAÇÃO DE BOTÕES
+-- Funções de Criação
 local function criarBotao(pai, nome, yPos, callback)
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, 0, 0, 30)
@@ -162,7 +153,7 @@ local function criarBotaoAcao(pai, nome, yPos, callback)
     btn.Parent = pai
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
     btn.MouseButton1Click:Connect(function()
-        btn.BackgroundColor3 = Color3.new(1,1,1)
+        btn.BackgroundColor3 = C_Azul
         task.wait(0.1)
         btn.BackgroundColor3 = C_Hover
         callback()
@@ -170,8 +161,73 @@ local function criarBotaoAcao(pai, nome, yPos, callback)
     return btn
 end
 
--- VARIÁVEIS DE ESTADO
-local aimOn, invOn, hitboxOn, autoTiroOn, noclipOn, flingOn, espOn, spamChatOn = false, false, false, false, false, false, false, false
+-- Função Slider (Barrinha)
+local function criarSlider(nome, yPos, minV, maxV, valorInicial, callback)
+    local bg = Instance.new("Frame")
+    bg.Size = UDim2.new(1, 0, 0, 35)
+    bg.Position = UDim2.new(0, 0, 0, yPos)
+    bg.BackgroundTransparency = 1
+    bg.Parent = pageMain
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 0, 15)
+    label.BackgroundTransparency = 1
+    label.Text = nome .. ": " .. valorInicial
+    label.TextColor3 = C_Texto
+    label.Font = Enum.Font.GothamSemibold
+    label.TextSize = 11
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = bg
+
+    local barBg = Instance.new("Frame")
+    barBg.Size = UDim2.new(1, 0, 0, 6)
+    barBg.Position = UDim2.new(0, 0, 0, 20)
+    barBg.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+    barBg.BorderSizePixel = 0
+    barBg.Parent = bg
+    Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
+
+    local barFill = Instance.new("Frame")
+    barFill.Size = UDim2.new((valorInicial - minV) / (maxV - minV), 0, 1, 0)
+    barFill.BackgroundColor3 = C_Azul
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barBg
+    Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 1, 0)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+    btn.Parent = barBg
+
+    local draggingSlider = false
+    btn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            draggingSlider = true
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            draggingSlider = false
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local mousePos = UserInputService:GetMouseLocation().X
+            local barPos = barBg.AbsolutePosition.X
+            local barSize = barBg.AbsoluteSize.X
+            local percent = math.clamp((mousePos - barPos) / barSize, 0, 1)
+            
+            barFill.Size = UDim2.new(percent, 0, 1, 0)
+            local val = math.floor(minV + (maxV - minV) * percent)
+            label.Text = nome .. ": " .. val
+            callback(val)
+        end
+    end)
+end
+
+-- VARIÁVEIS
+local aimOn, invOn, noclipOn, espOn = false, false, false, false
 local speedValue = 16
 
 -- ==========================================
@@ -179,9 +235,7 @@ local speedValue = 16
 -- ==========================================
 criarBotao(pageMain, "Aim Assist", 0, function(v) aimOn = v fov.Visible = v end)
 criarBotao(pageMain, "Inventário", 35, function(v) invOn = v end)
-criarBotao(pageMain, "Hitbox Faca", 70, function(v) hitboxOn = v end)
-criarBotao(pageMain, "Auto-Tiro (Xerife)", 105, function(v) autoTiroOn = v end)
-criarBotao(pageMain, "ESP Assassino", 140, function(v) 
+criarBotao(pageMain, "ESP Assassino (Vermelho)", 70, function(v) 
     espOn = v 
     if not v then
         for _, p in ipairs(Players:GetPlayers()) do
@@ -192,16 +246,23 @@ criarBotao(pageMain, "ESP Assassino", 140, function(v)
         end
     end
 end)
-criarBotao(pageMain, "Speed (Correr)", 175, function(v) 
+criarBotao(pageMain, "Speed (Correr)", 105, function(v) 
     local char = LocalPlayer.Character
     if char and char:FindFirstChildOfClass("Humanoid") then
         char.Humanoid.WalkSpeed = v and speedValue or 16
     end
 end)
-criarBotao(pageMain, "Noclip (Atravessar)", 210, function(v) noclipOn = v end)
-criarBotao(pageMain, "Fling 500 (Arremessar)", 245, function(v) flingOn = v end)
+criarSlider("Velocidade do Speed", 140, 16, 200, speedValue, function(v) 
+    speedValue = v
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChildOfClass("Humanoid") then
+        char.Humanoid.WalkSpeed = v
+    end
+end)
+criarBotao(pageMain, "Noclip (Atravessar)", 180, function(v) noclipOn = v end)
+criarBotao(pageMain, "Fling 500 (Arremessar)", 215, function(v) flingOn = v end)
 
-criarBotaoAcao(pageMain, "TP para o Chão (Desbugar)", 280, function() 
+criarBotaoAcao(pageMain, "TP para o Chão (Desbugar)", 250, function() 
     local char = LocalPlayer.Character
     if char and char:FindFirstChild("HumanoidRootPart") then
         char.HumanoidRootPart.CFrame = CFrame.new(char.HumanoidRootPart.Position.X, 50, char.HumanoidRootPart.Position.Z)
@@ -209,45 +270,40 @@ criarBotaoAcao(pageMain, "TP para o Chão (Desbugar)", 280, function()
 end)
 
 -- ==========================================
--- ABA SKINS (EMOTES)
+-- ABA TP JOGADORES
 -- ==========================================
-local function tocarEmote(idAnimacao)
-    local char = LocalPlayer.Character
-    if char then
-        local anim = Instance.new("Animation")
-        anim.AnimationId = "rbxassetid://" .. idAnimacao
-        local track = char:FindFirstChildOfClass("Humanoid"):LoadAnimation(anim)
-        track:Play()
-        task.wait(3)
-        track:Stop()
-        anim:Destroy()
+local listaY = 0
+local function atualizarListaTP()
+    -- Limpa a lista antiga
+    for _, child in pairs(pageTP:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+    listaY = 0
+    
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then
+            criarBotaoAcao(pageTP, "TP -> " .. p.Name, listaY, function()
+                local char = LocalPlayer.Character
+                local alvoChar = p.Character
+                if char and alvoChar and alvoChar:FindFirstChild("HumanoidRootPart") then
+                    -- Teletransporta 3 studs acima da cabeça do alvo
+                    char:PivotTo(alvoChar.HumanoidRootPart.CFrame * CFrame.new(0, 3, 0))
+                end
+            end)
+            listaY = listaY + 35
+        end
     end
 end
 
-criarBotaoAcao(pageSkin, "Dançar (Dance)", 0, function() tocarEmote("507771019") end)
-criarBotaoAcao(pageSkin, "Rir (Laugh)", 35, function() tocarEmote("507770818") end)
-criarBotaoAcao(pageSkin, "Acenar (Wave)", 70, function() tocarEmote("507770239") end)
-criarBotaoAcao(pageSkin, "Apontar (Point)", 105, function() tocarEmote("507770453") end)
-
--- ==========================================
--- ABA CHAT
--- ==========================================
-criarBotao(pageChat, "Spam 'ez fácil' no Chat", 0, function(v) spamChatOn = v end)
-criarBotaoAcao(pageChat, "Mandar 'ez fácil' 1x", 35, function() 
-    game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer("ez fácil", "All")
+criarBotaoAcao(pageTP, "🔄 Atualizar Lista", 0, function()
+    atualizarListaTP()
 end)
 
-task.spawn(function()
-    while task.wait(1) do
-        if spamChatOn then
-            pcall(function()
-                game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer("ez fácil", "All")
-            end)
-        end
-    end
-end)
-
+-- ==========================================
 -- FOV
+-- ==========================================
 local fov = Instance.new("Frame")
 fov.Size = UDim2.new(0, 280, 0, 280)
 fov.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -263,10 +319,9 @@ fovStroke.Color = C_Azul fovStroke.Thickness = 1.5 fovStroke.Transparency = 0.3
 local minimizado = false
 minBtn.MouseButton1Click:Connect(function()
     minimizado = not minimizado
-    mainFrame.Size = minimizado and UDim2.new(0, 300, 0, 35) or UDim2.new(0, 300, 0, 400)
+    mainFrame.Size = minimizado and UDim2.new(0, 300, 0, 35) or UDim2.new(0, 300, 0, 420)
     pageMain.Visible = not minimizado and true or false
-    pageSkin.Visible = false
-    pageChat.Visible = false
+    pageTP.Visible = false
     tabContainer.Visible = not minimizado
     minBtn.Text = minimizado and "+" or "–"
 end)
@@ -307,26 +362,23 @@ RunService.Stepped:Connect(function()
     end
 end)
 
--- FLING REAL (Gira o personagem na velocidade da luz)
+-- FLING
 local flingLoop = RunService.Heartbeat:Connect(function()
     if flingOn then
         local char = LocalPlayer.Character
-        if char then
-            local hrp = char:FindFirstChild("HumanoidRootPart")
-            if hrp then
-                for _, v in pairs(char:GetDescendants()) do
-                    if v:IsA("BasePart") then
-                        v.CanCollide = false
-                        v.Velocity = Vector3.new(0, 500000, 0) -- Força Van der Graaf
-                        v.RotVelocity = Vector3.new(500000, 500000, 500000) -- Gira insanamente
-                    end
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            for _, v in pairs(char:GetDescendants()) do
+                if v:IsA("BasePart") then
+                    v.CanCollide = false
+                    v.Velocity = Vector3.new(0, 500000, 0)
+                    v.RotVelocity = Vector3.new(500000, 500000, 500000)
                 end
             end
         end
     end
 end)
 
--- AIMBOT E AUTO TIRO
+-- AIMBOT
 RunService.RenderStepped:Connect(function()
     local estouComFaca = false
     local estouComPistola = false
@@ -358,33 +410,13 @@ RunService.RenderStepped:Connect(function()
             end
         end
         if alvo then 
-            -- Conserto do Aimbot para não travar
             local lookCFrame = CFrame.lookAt(Camera.CFrame.Position, alvo.Position)
             Camera.CFrame = Camera.CFrame:Lerp(lookCFrame, 0.25) 
         end
     end
-
-    if autoTiroOn and estouComPistola then
-        local assassino = nil
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LocalPlayer and p.Character then
-                local temFaca = getItems(p)
-                if temFaca then
-                    assassino = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("HumanoidRootPart")
-                    if assassino then break end
-                end
-            end
-        end
-        
-        if assassino then
-            Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, assassino.Position), 0.8)
-            VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-            VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-        end
-    end
 end)
 
--- LOOP VISUAL
+-- LOOP VISUAL (INVENTÁRIO E ESP)
 task.spawn(function()
     while task.wait(0.3) do
         pcall(function()
@@ -394,12 +426,6 @@ task.spawn(function()
                     local head = p.Character:FindFirstChild("Head")
                     local temFaca, temPistola = getItems(p)
                     
-                    if hitboxOn and hrp and temFaca then
-                        hrp.Size = Vector3.new(8, 8, 8) hrp.Transparency = 0.5
-                    elseif hrp and hrp.Size == Vector3.new(8,8,8) then
-                        hrp.Size = Vector3.new(2, 2, 1) hrp.Transparency = 1
-                    end
-
                     if espOn and hrp and temFaca then
                         if not hrp:FindFirstChild("BogaESP") then
                             local box = Instance.new("SelectionBox")

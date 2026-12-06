@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local VirtualUser = game:GetService("VirtualUser")
+local Lighting = game:GetService("Lighting")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
@@ -17,8 +18,8 @@ local C_Hover = Color3.fromRGB(35, 35, 42)
 local C_Texto = Color3.fromRGB(240, 240, 240)
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 300, 0, 420)
-mainFrame.Position = UDim2.new(0.5, -150, 0.5, -210)
+mainFrame.Size = UDim2.new(0, 300, 0, 400)
+mainFrame.Position = UDim2.new(0.5, -150, 0.5, -200)
 mainFrame.BackgroundColor3 = C_Fundo
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = gui
@@ -26,7 +27,6 @@ Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
 local stroke = Instance.new("UIStroke", mainFrame)
 stroke.Color = C_Azul stroke.Thickness = 1.5
 
--- Header e Arrastar
 local header = Instance.new("Frame")
 header.Size = UDim2.new(1, 0, 0, 35)
 header.BackgroundColor3 = C_Hover
@@ -38,7 +38,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 15, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "BOGA HUB | v5.0"
+title.Text = "BOGA HUB | v1.0"
 title.TextColor3 = C_Azul
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
@@ -71,7 +71,6 @@ UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
 end)
 
--- SISTEMA DE ABAS
 local tabContainer = Instance.new("Frame")
 tabContainer.Size = UDim2.new(1, -20, 0, 30)
 tabContainer.Position = UDim2.new(0, 10, 0, 40)
@@ -94,13 +93,12 @@ local function criarAba(nome, xPos, callback)
     return btn
 end
 
--- Páginas
 local pageMain = Instance.new("ScrollingFrame")
 pageMain.Size = UDim2.new(1, -20, 1, -80)
 pageMain.Position = UDim2.new(0, 10, 0, 75)
 pageMain.BackgroundTransparency = 1
 pageMain.ScrollBarThickness = 3
-pageMain.CanvasSize = UDim2.new(0, 0, 0, 450)
+pageMain.CanvasSize = UDim2.new(0, 0, 0, 400)
 pageMain.Parent = mainFrame
 
 local pageTP = pageMain:Clone()
@@ -114,10 +112,9 @@ criarAba("Principal", 0, function()
 end)
 criarAba("TP Jogadores", 145, function()
     pageMain.Visible = false pageTP.Visible = true
-    atualizarListaTP() -- Atualiza a lista ao abrir
+    atualizarListaTP()
 end)
 
--- Funções de Criação
 local function criarBotao(pai, nome, yPos, callback)
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, 0, 0, 30)
@@ -130,7 +127,6 @@ local function criarBotao(pai, nome, yPos, callback)
     btn.AutoButtonColor = false
     btn.Parent = pai
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-    
     local ativado = false
     btn.MouseButton1Click:Connect(function()
         ativado = not ativado
@@ -161,7 +157,6 @@ local function criarBotaoAcao(pai, nome, yPos, callback)
     return btn
 end
 
--- Função Slider (Barrinha)
 local function criarSlider(nome, yPos, minV, maxV, valorInicial, callback)
     local bg = Instance.new("Frame")
     bg.Size = UDim2.new(1, 0, 0, 35)
@@ -226,16 +221,12 @@ local function criarSlider(nome, yPos, minV, maxV, valorInicial, callback)
     end)
 end
 
--- VARIÁVEIS
-local aimOn, invOn, noclipOn, espOn = false, false, false, false
+local aimOn, invOn, noclipOn, espOn, flingOn, fpsOn = false, false, false, false, false, false
 local speedValue = 16
 
--- ==========================================
--- ABA PRINCIPAL
--- ==========================================
-criarBotao(pageMain, "Aim Assist", 0, function(v) aimOn = v fov.Visible = v end)
+criarBotao(pageMain, "Aim Assist + Auto-Tiro", 0, function(v) aimOn = v fov.Visible = v end)
 criarBotao(pageMain, "Inventário", 35, function(v) invOn = v end)
-criarBotao(pageMain, "ESP Assassino (Vermelho)", 70, function(v) 
+criarBotao(pageMain, "ESP MURDER (Vermelho)", 70, function(v) 
     espOn = v 
     if not v then
         for _, p in ipairs(Players:GetPlayers()) do
@@ -262,26 +253,49 @@ end)
 criarBotao(pageMain, "Noclip (Atravessar)", 180, function(v) noclipOn = v end)
 criarBotao(pageMain, "Fling 500 (Arremessar)", 215, function(v) flingOn = v end)
 
--- ==========================================
--- ABA TP JOGADORES
--- ==========================================
+criarBotao(pageMain, "FPS Boost (Modo Liso)", 250, function(v)
+    fpsOn = v
+    if fpsOn then
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 9e9
+        Lighting.Brightness = 0
+        for _, v in pairs(Lighting:GetChildren()) do
+            if v:IsA("Sky") or v:IsA("Atmosphere") or v:IsA("BloomEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") then
+                v:Destroy()
+            end
+        end
+        settings().Rendering.QualityLevel = 1
+        for _, v in pairs(workspace:GetDescendants()) do
+            if v:IsA("BasePart") or v:IsA("MeshPart") then
+                v.Material = Enum.Material.SmoothPlastic
+                v.Reflectance = 0
+            elseif v:IsA("Decal") or v:IsA("Texture") then
+                v.Transparency = 1
+            elseif v:IsA("ParticleEmitter") or v:IsA("Fire") or v:IsA("Smoke") or v:IsA("Sparkles") then
+                v.Enabled = false
+            end
+        end
+    else
+        Lighting.GlobalShadows = true
+        Lighting.Brightness = 2
+        settings().Rendering.QualityLevel = 10
+    end
+end)
+
 local listaY = 0
 local function atualizarListaTP()
-    -- Limpa a lista antiga
     for _, child in pairs(pageTP:GetChildren()) do
         if child:IsA("TextButton") then
             child:Destroy()
         end
     end
     listaY = 0
-    
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer then
             criarBotaoAcao(pageTP, "TP -> " .. p.Name, listaY, function()
                 local char = LocalPlayer.Character
                 local alvoChar = p.Character
                 if char and alvoChar and alvoChar:FindFirstChild("HumanoidRootPart") then
-                    -- Teletransporta 3 studs acima da cabeça do alvo
                     char:PivotTo(alvoChar.HumanoidRootPart.CFrame * CFrame.new(0, 3, 0))
                 end
             end)
@@ -289,14 +303,8 @@ local function atualizarListaTP()
         end
     end
 end
+criarBotaoAcao(pageTP, "🔄 Atualizar Lista", 0, function() atualizarListaTP() end)
 
-criarBotaoAcao(pageTP, "Atualizar Lista", 0, function()
-    atualizarListaTP()
-end)
-
--- ==========================================
--- FOV
--- ==========================================
 local fov = Instance.new("Frame")
 fov.Size = UDim2.new(0, 280, 0, 280)
 fov.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -308,40 +316,42 @@ Instance.new("UICorner", fov).CornerRadius = UDim.new(1, 0)
 local fovStroke = Instance.new("UIStroke", fov)
 fovStroke.Color = C_Azul fovStroke.Thickness = 1.5 fovStroke.Transparency = 0.3
 
--- MINIMIZAR
 local minimizado = false
 minBtn.MouseButton1Click:Connect(function()
     minimizado = not minimizado
-    mainFrame.Size = minimizado and UDim2.new(0, 300, 0, 35) or UDim2.new(0, 300, 0, 420)
+    mainFrame.Size = minimizado and UDim2.new(0, 300, 0, 35) or UDim2.new(0, 300, 0, 400)
     pageMain.Visible = not minimizado and true or false
     pageTP.Visible = false
     tabContainer.Visible = not minimizado
     minBtn.Text = minimizado and "+" or "–"
 end)
 
--- LÓGICA DE ITENS
+-- LÓGICA DE ITENS (MURDER e XERIFE)
 local function getItems(plr)
-    local temFaca, temPistola = false, false
-    if not plr.Character then return temFaca, temPistola end
+    local temMurder, temXerife = false, false
+    if not plr.Character then return temMurder, temXerife end
+    
+    -- Checa na mão
     for _, tool in pairs(plr.Character:GetChildren()) do
         if tool:IsA("Tool") then
-            if tool.Name:lower() == "knife" then temFaca = true end
-            if tool.Name:lower() == "gun" then temPistola = true end
+            if tool.Name:upper() == "MURDER" then temMurder = true end
+            if tool.Name:upper() == "XERIFE" then temXerife = true end
         end
     end
+    
+    -- Checa na mochila
     local bp = plr:FindFirstChild("Backpack")
     if bp then
         for _, tool in pairs(bp:GetChildren()) do
             if tool:IsA("Tool") then
-                if tool.Name:lower() == "knife" then temFaca = true end
-                if tool.Name:lower() == "gun" then temPistola = true end
+                if tool.Name:upper() == "MURDER" then temMurder = true end
+                if tool.Name:upper() == "XERIFE" then temXerife = true end
             end
         end
     end
-    return temFaca, temPistola
+    return temMurder, temXerife
 end
 
--- NOCLIP
 RunService.Stepped:Connect(function()
     if noclipOn then
         local char = LocalPlayer.Character
@@ -355,7 +365,6 @@ RunService.Stepped:Connect(function()
     end
 end)
 
--- FLING
 local flingLoop = RunService.Heartbeat:Connect(function()
     if flingOn then
         local char = LocalPlayer.Character
@@ -371,24 +380,26 @@ local flingLoop = RunService.Heartbeat:Connect(function()
     end
 end)
 
--- AIMBOT
+-- AIMBOT DEFINITIVO (MURDER / XERIFE)
 RunService.RenderStepped:Connect(function()
-    local estouComFaca = false
-    local estouComPistola = false
+    local estouComMurder = false
+    local estouComXerife = false
     local char = LocalPlayer.Character
     
     if char then
         for _, tool in pairs(char:GetChildren()) do
             if tool:IsA("Tool") then
-                if tool.Name:lower() == "MURDER" then estouComFaca = true end
-                if tool.Name:lower() == "XERIFE" then estouComPistola = true end
+                if tool.Name:upper() == "MURDER" then estouComMurder = true end
+                if tool.Name:upper() == "XERIFE" then estouComXerife = true end
             end
         end
     end
 
-    if aimOn and (estouComFaca or estouComPistola) then
+    -- Só ativa se estiver com MURDER ou XERIFE na mão
+    if aimOn and (estouComMurder or estouComXerife) then
         local alvo, menorDist = nil, 140
         local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+        
         for _, p in ipairs(Players:GetPlayers()) do
             if p ~= LocalPlayer and p.Character then
                 local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("HumanoidRootPart")
@@ -402,9 +413,17 @@ RunService.RenderStepped:Connect(function()
                 end
             end
         end
+        
         if alvo then 
             local lookCFrame = CFrame.lookAt(Camera.CFrame.Position, alvo.Position)
-            Camera.CFrame = Camera.CFrame:Lerp(lookCFrame, 0.25) 
+            Camera.CFrame = Camera.CFrame:Lerp(lookCFrame, 0.3)
+            
+            -- Auto-Tiro (só se tiver com a XERIFE)
+            if estouComXerife then
+                VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+                task.wait(0.01)
+                VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+            end
         end
     end
 end)
@@ -417,9 +436,9 @@ task.spawn(function()
                 if p ~= LocalPlayer and p.Character then
                     local hrp = p.Character:FindFirstChild("HumanoidRootPart")
                     local head = p.Character:FindFirstChild("Head")
-                    local temFaca, temPistola = getItems(p)
+                    local temMurder, temXerife = getItems(p)
                     
-                    if espOn and hrp and temFaca then
+                    if espOn and hrp and temMurder then
                         if not hrp:FindFirstChild("BogaESP") then
                             local box = Instance.new("SelectionBox")
                             box.Name = "BogaESP"
@@ -438,8 +457,8 @@ task.spawn(function()
                         end
                         local txt = bb:FindFirstChildOfClass("TextLabel")
                         if txt then
-                            if temFaca then txt.Text = "MURDER" txt.TextColor3 = C_Vermelho
-                            elseif temPistola then txt.Text = "XERIFE" txt.TextColor3 = C_Azul
+                            if temMurder then txt.Text = "🔪 MURDER" txt.TextColor3 = C_Vermelho
+                            elseif temXerife then txt.Text = "🔫 XERIFE" txt.TextColor3 = C_Azul
                             else txt.Text = "Inocente" txt.TextColor3 = Color3.new(1, 1, 1) end
                         end
                     elseif not invOn and head then

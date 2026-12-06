@@ -10,10 +10,9 @@ gui.Name = "BogaHub_UI"
 gui.ResetOnSpawn = false
 gui.Parent = game:GetService("CoreGui")
 
+-- Cores declaradas corretamente
 local C_Azul = Color3.fromRGB(0, 170, 255)
-local C_Verde = Color3.fromRGB(52, 199, 89)
 local C_Vermelho = Color3.fromRGB(255, 60, 60)
-local C_Laranja = Color3.fromRGB(255, 165, 0)
 local C_Fundo = Color3.fromRGB(18, 18, 22)
 local C_Hover = Color3.fromRGB(35, 35, 42)
 local C_Texto = Color3.fromRGB(240, 240, 240)
@@ -39,7 +38,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 15, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "BOGA HUB | V1"
+title.Text = "BOGA HUB | v1.0"
 title.TextColor3 = C_Azul
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
@@ -64,7 +63,7 @@ content.Parent = mainFrame
 
 local aimOn, invOn, hitboxOn, autoXerifeOn = false, false, false, false
 
-local function criarBotao(nome, yPos, corAtivado, callback)
+local function criarBotao(nome, yPos, callback)
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, 0, 0, 35)
     btn.Position = UDim2.new(0, 0, 0, yPos)
@@ -76,20 +75,20 @@ local function criarBotao(nome, yPos, corAtivado, callback)
     btn.AutoButtonColor = false
     btn.Parent = content
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    
     local ativado = false
     btn.MouseButton1Click:Connect(function()
         ativado = not ativado
         btn.Text = nome .. (ativado and " [ON]" or " [OFF]")
-        btn.BackgroundColor3 = ativado and corAtivado or C_Hover
         callback(ativado)
     end)
     return btn
 end
 
-criarBotao("Aim Assist", 0, C_Azul, function(v) aimOn = v fov.Visible = v end)
-criarBotao("Inventário", 40, C_Verde, function(v) invOn = v end)
-criarBotao("Hitbox Faca", 80, C_Vermelho, function(v) hitboxOn = v end)
-criarBotao("Auto-Xerife + TP", 120, C_Laranja, function(v) autoXerifeOn = v end)
+criarBotao("Aim Assist", 0, function(v) aimOn = v fov.Visible = v end)
+criarBotao("Inventário", 40, function(v) invOn = v end)
+criarBotao("Hitbox Faca", 80, function(v) hitboxOn = v end)
+criarBotao("Auto-Xerife (Só Arma no Chão)", 120, function(v) autoXerifeOn = v end)
 
 -- FOV
 local fov = Instance.new("Frame")
@@ -150,52 +149,35 @@ local function getItems(plr)
     return temFaca, temPistola
 end
 
--- Loop Pesado do Auto-Xerife
+-- Loop Pesado do Auto-Xerife (APENAS ARMA NO CHÃO)
 task.spawn(function()
     while task.wait(0.1) do
         if not autoXerifeOn then continue end
         local char = LocalPlayer.Character
         if not char then continue end
         
-        local acheiArma = false
         local posicaoArma = nil
         
-        for _, v in pairs(workspace:GetDescendants()) do
+        -- Procura APENAS arma caída no chão (parent = workspace)
+        for _, v in pairs(workspace:GetChildren()) do
             if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("pistol")) then
                 local handle = v:FindFirstChild("Handle")
-                if handle and (v.Parent == workspace) then
+                if handle then
                     posicaoArma = handle.Position
-                    acheiArma = true
                     break
                 end
             end
         end
         
-        if not acheiArma then
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LocalPlayer and p.Character then
-                    local _, temPistola = getItems(p)
-                    if temPistola then
-                        local p_hrp = p.Character:FindFirstChild("HumanoidRootPart")
-                        if p_hrp then
-                            posicaoArma = p_hrp.Position
-                            acheiArma = true
-                            break
-                        end
-                    end
-                end
-            end
-        end
-        
-        if acheiArma and posicaoArma then
+        -- Se achou arma no chão, teleporta. Se não, não faz NADA.
+        if posicaoArma then
             char:PivotTo(CFrame.new(posicaoArma))
         end
     end
 end)
 
--- Atualização da Mira e Tiro (Só funciona se estiver com Faca ou Pistola na mão)
+-- Atualização da Mira e Tiro
 RunService.RenderStepped:Connect(function()
-    -- Verifica se você está com Faca ou Pistola na MÃO (não na mochila)
     local estouComFaca = false
     local estouComPistola = false
     local char = LocalPlayer.Character
@@ -209,7 +191,7 @@ RunService.RenderStepped:Connect(function()
         end
     end
 
-    -- Só roda o Aimbot se estiver armado!
+    -- Aimbot normal (só com faca ou pistola)
     if aimOn and (estouComFaca or estouComPistola) then
         local alvo, menorDist = nil, 140
         local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
@@ -229,7 +211,7 @@ RunService.RenderStepped:Connect(function()
         if alvo then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.25) end
     end
 
-    -- Auto Tiro no Assassino (Só atira se estiver com a Pistola na mão)
+    -- Auto Tiro (só se tiver com a pistola na mão)
     if autoXerifeOn and estouComPistola then
         local assassino = nil
         for _, p in ipairs(Players:GetPlayers()) do

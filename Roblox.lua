@@ -1,7 +1,6 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local VirtualUser = game:GetService("VirtualUser")
 local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
@@ -41,7 +40,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 15, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "BOGA HUB | v1.3"
+title.Text = "BOGA HUB | v1.5"
 title.TextColor3 = C_Azul
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
@@ -90,9 +89,8 @@ local aimOn = false
 local espOn = false
 local noclipOn = false
 
--- O AIM ASSIST AGORA VEM COM AUTO-SHOOT (TIRO AUTOMÁTICO)
-criarBotao("Aim Assist + Auto-Tiro", 0, function(v) aimOn = v fov.Visible = v end)
-criarBotao("ESP (Ver Cargos)", 45, function(v) 
+criarBotao("Aim Assist (Gruda Todos)", 0, function(v) aimOn = v fov.Visible = v end)
+criarBotao("ESP (Ver Cargos MM2)", 45, function(v) 
     espOn = v
     if not v then
         for _, p in ipairs(Players:GetPlayers()) do
@@ -164,7 +162,6 @@ RunService.Stepped:Connect(function()
     end
 end)
 
--- LÓGICA DE CARGO (MANTIDA SÓ PARA O ESP)
 local function getCargo(plr)
     if not plr.Character then return "Inocente" end
     local temMurder, temXerife = false, false
@@ -191,24 +188,13 @@ local function getCargo(plr)
     return "Inocente"
 end
 
--- AIMBOT BRUTAL + AUTO-TIRO
+-- AIMBOT BRUTAL (GRUDA EM TODOS, SEM TRAVAS)
 local function updateAim()
     if not aimOn then return end
-
-    -- Verifica se estou com a arma na mão
-    local estouComArma = false
-    if LocalPlayer.Character then
-        for _, obj in pairs(LocalPlayer.Character:GetChildren()) do
-            if obj:IsA("Tool") and (obj.Name:lower():find("gun") or obj.Name:lower():find("xerife")) then
-                estouComArma = true
-            end
-        end
-    end
 
     local alvo, menorDist = nil, 140
     local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
 
-    -- Mira em QUALQUER jogador (sem filtro de cargo)
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
             local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("Head")
@@ -225,15 +211,8 @@ local function updateAim()
     end
     
     if alvo then
-        -- Gruda a mira MUITO rápido
-        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.5)
-        
-        -- Se estiver com a arma na mão, atira automaticamente
-        if estouComArma then
-            VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-            task.wait(0.05) -- Tempo para o jogo registrar o clique
-            VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-        end
+        -- Gruda a mira
+        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.35)
     end
 end
 

@@ -10,7 +10,6 @@ gui.Name = "VampireMurder_UI"
 gui.ResetOnSpawn = false
 gui.Parent = game:GetService("CoreGui")
 
--- Cores Tema Vampiro
 local C_Sangue = Color3.fromRGB(180, 0, 0)
 local C_Roxo = Color3.fromRGB(120, 0, 180)
 local C_Fundo = Color3.fromRGB(10, 5, 10)
@@ -19,8 +18,8 @@ local C_Texto = Color3.fromRGB(220, 220, 220)
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "Main"
-mainFrame.Size = UDim2.new(0, 250, 0, 400)
-mainFrame.Position = UDim2.new(0.5, -125, 0.5, -200)
+mainFrame.Size = UDim2.new(0, 250, 0, 440)
+mainFrame.Position = UDim2.new(0.5, -125, 0.5, -220)
 mainFrame.BackgroundColor3 = C_Fundo
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = gui
@@ -86,7 +85,7 @@ local function criarBotao(nome, yPos, callback)
     return btn
 end
 
-local aimOn, espOn, noclipOn, autoPlayOn, hitboxOn = false, false, false, false, false
+local aimOn, espOn, noclipOn, zonaSafeOn, hitboxOn, tpGunOn = false, false, false, false, false, false
 
 criarBotao("Aimbot (Gruda Todos)", 0, function(v) aimOn = v fov.Visible = v end)
 criarBotao("Boneco Gigante (Largo)", 40, function(v) hitboxOn = v end)
@@ -108,7 +107,8 @@ criarBotao("Speed 45", 120, function(v)
     end
 end)
 criarBotao("Noclip (Atravessar)", 160, function(v) noclipOn = v end)
-criarBotao("AutoCoin (Pegar Moedas)", 200, function(v) autoPlayOn = v end)
+criarBotao("TP ZonaSafe (Moedas)", 200, function(v) zonaSafeOn = v end)
+criarBotao("TP Xerife Morto (Pegar Gun)", 240, function(v) tpGunOn = v end)
 
 local fov = Instance.new("Frame")
 fov.Size = UDim2.new(0, 280, 0, 280)
@@ -147,7 +147,7 @@ minBtn.MouseButton1Click:Connect(function()
         TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 35)}):Play()
         content.Visible = false minBtn.Text = "+"
     else
-        TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 400)}):Play()
+        TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 440)}):Play()
         content.Visible = true minBtn.Text = "–"
     end
 end)
@@ -189,9 +189,7 @@ local function getCargo(plr)
     return "Inocente"
 end
 
--- ==========================================
--- BONECO GIGANTE (HITBOX DE VERDADE)
--- ==========================================
+-- BONECO GIGANTE
 RunService.Stepped:Connect(function()
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
@@ -202,55 +200,30 @@ RunService.Stepped:Connect(function()
             
             if hum and hrp then
                 if hitboxOn then
-                    -- Deixa o Humanoid inteiro gigante (ScaleTo)
-                    pcall(function() hum:ScaleTo(3) end) -- 3x o tamanho normal
-                    
-                    -- Força o Torso e HRP a ficarem LARGOS
-                    if hrp then
-                        hrp.Size = Vector3.new(12, 12, 12)
-                        hrp.Transparency = 0.5
-                        hrp.CanCollide = false
-                    end
-                    if torso then
-                        torso.Size = Vector3.new(10, 10, 10)
-                        torso.Transparency = 0.5
-                    end
-                    if head then
-                        head.Size = Vector3.new(6, 6, 6)
-                    end
+                    pcall(function() hum:ScaleTo(3) end)
+                    hrp.Size = Vector3.new(12, 12, 12) hrp.Transparency = 0.5 hrp.CanCollide = false
+                    if torso then torso.Size = Vector3.new(10, 10, 10) torso.Transparency = 0.5 end
+                    if head then head.Size = Vector3.new(6, 6, 6) end
                 else
-                    -- Volta ao normal
                     pcall(function() hum:ScaleTo(1) end)
-                    
-                    if hrp and hrp.Size == Vector3.new(12, 12, 12) then
-                        hrp.Size = Vector3.new(2, 2, 1)
-                        hrp.Transparency = 1
-                    end
-                    if torso and torso.Size == Vector3.new(10, 10, 10) then
-                        torso.Size = Vector3.new(2, 2, 1)
-                        torso.Transparency = 0
-                    end
-                    if head and head.Size == Vector3.new(6, 6, 6) then
-                        head.Size = Vector3.new(1, 1, 1)
-                    end
+                    if hrp.Size == Vector3.new(12, 12, 12) then hrp.Size = Vector3.new(2, 2, 1) hrp.Transparency = 1 end
+                    if torso and torso.Size == Vector3.new(10, 10, 10) then torso.Size = Vector3.new(2, 2, 1) torso.Transparency = 0 end
+                    if head and head.Size == Vector3.new(6, 6, 6) then head.Size = Vector3.new(1, 1, 1) end
                 end
             end
         end
     end
 end)
 
--- AIMBOT ESTÁVEL
+-- AIMBOT
 local function updateAim()
     if not aimOn then return end
-
     local alvo, menorDist = nil, 140
     local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
-
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
             local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("Head")
             local hum = p.Character:FindFirstChildOfClass("Humanoid")
-            
             if torso and hum and hum.Health > 0 then
                 local telaPos, naTela = Camera:WorldToViewportPoint(torso.Position)
                 if naTela then
@@ -260,16 +233,13 @@ local function updateAim()
             end
         end
     end
-    
-    if alvo then
-        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.35)
-    end
+    if alvo then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.35) end
 end
 
--- AUTOCOIN
+-- TP ZONASAFE (PEGAR MOEDAS)
 task.spawn(function()
     while task.wait(0.1) do
-        if autoPlayOn then
+        if zonaSafeOn then
             local char = LocalPlayer.Character
             if char and char:FindFirstChild("HumanoidRootPart") then
                 local moedaAchada = nil
@@ -284,8 +254,60 @@ task.spawn(function()
                         end
                     end
                 end
-                if moedaAchada then
-                    char:PivotTo(CFrame.new(moedaAchada.Position + Vector3.new(0, 3, 0)))
+                if moedaAchada then char:PivotTo(CFrame.new(moedaAchada.Position + Vector3.new(0, 3, 0))) end
+            end
+        end
+    end
+end)
+
+-- TP XERIFE MORTO (PEGAR GUN)
+task.spawn(function()
+    while task.wait(0.5) do
+        if tpGunOn then
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChild("HumanoidRootPart") then
+                local gunAchada = nil
+                -- Procura no mapa inteiro usando getnilinstances (para achar itens ocultos)
+                local function procurarNoMapa()
+                    if getnilinstances then
+                        for _, v in pairs(getnilinstances()) do
+                            pcall(function()
+                                if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("xerife") or v.Name:lower():find("pistol")) then
+                                    -- Se estiver solta no mapa (pai for Workspace)
+                                    if v.Parent == workspace then
+                                        gunAchada = v
+                                    end
+                                end
+                            end)
+                            if gunAchada then break end
+                        end
+                    end
+                end
+                
+                procurarNoMapa()
+                
+                -- Se não achou nos nil, procura no workspace normal
+                if not gunAchada then
+                    for _, v in pairs(workspace:GetDescendants()) do
+                        if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("xerife")) then
+                            gunAchada = v
+                            break
+                        end
+                    end
+                end
+                
+                if gunAchada then
+                    local pos = nil
+                    if gunAchada:FindFirstChild("Handle") then pos = gunAchada.Handle.Position
+                    elseif gunAchada:IsA("BasePart") then pos = gunAchada.Position end
+                    
+                    if pos then
+                        -- Teleporta em cima da arma
+                        char:PivotTo(CFrame.new(pos + Vector3.new(0, 2, 0)))
+                        task.wait(0.2)
+                        -- Força a arma a ir pra sua mochila
+                        gunAchada.Parent = LocalPlayer.Backpack
+                    end
                 end
             end
         end

@@ -11,14 +11,13 @@ gui.ResetOnSpawn = false
 gui.Parent = game:GetService("CoreGui")
 
 local C_Azul = Color3.fromRGB(0, 170, 255)
-local C_Vermelho = Color3.fromRGB(255, 60, 60)
 local C_Fundo = Color3.fromRGB(18, 18, 22)
 local C_Hover = Color3.fromRGB(35, 35, 42)
 local C_Texto = Color3.fromRGB(240, 240, 240)
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 260, 0, 300)
-mainFrame.Position = UDim2.new(0.5, -130, 0.5, -150)
+mainFrame.Size = UDim2.new(0, 280, 0, 380)
+mainFrame.Position = UDim2.new(0.5, -140, 0.5, -190)
 mainFrame.BackgroundColor3 = C_Fundo
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = gui
@@ -37,7 +36,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 15, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "BOGA HUB | MM2 V1.3"
+title.Text = "BOGA HUB | MM2 V2.0"
 title.TextColor3 = C_Azul
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
@@ -60,11 +59,16 @@ content.Position = UDim2.new(0, 10, 0, 40)
 content.BackgroundTransparency = 1
 content.Parent = mainFrame
 
-local aimOn, invOn, hitboxOn, autoXerifeOn = false, false, false, false
+-- Variáveis de Estado
+local flyOn, noclipOn, espOn = false, false, false
+local speedValue = 16
+local flySpeed = 50
+local flyConnection = nil
 
+-- Função para criar Toggle Buttons
 local function criarBotao(nome, yPos, callback)
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 0, 35)
+    btn.Size = UDim2.new(1, 0, 0, 30)
     btn.Position = UDim2.new(0, 0, 0, yPos)
     btn.BackgroundColor3 = C_Hover
     btn.Text = nome .. " [OFF]"
@@ -84,10 +88,141 @@ local function criarBotao(nome, yPos, callback)
     return btn
 end
 
-criarBotao("Aim Assist", 0, function(v) aimOn = v fov.Visible = v end)
-criarBotao("Inventário", 40, function(v) invOn = v end)
-criarBotao("Hitbox Faca", 80, function(v) hitboxOn = v end)
-criarBotao("Auto-Pegar Gun (Certeiro)", 120, function(v) autoXerifeOn = v end)
+-- Função para criar Sliders (Barrinhas de Velocidade)
+local function criarSlider(nome, yPos, minV, maxV, valorInicial, callback)
+    local bg = Instance.new("Frame")
+    bg.Size = UDim2.new(1, 0, 0, 35)
+    bg.Position = UDim2.new(0, 0, 0, yPos)
+    bg.BackgroundTransparency = 1
+    bg.Parent = content
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 0, 15)
+    label.BackgroundTransparency = 1
+    label.Text = nome .. ": " .. valorInicial
+    label.TextColor3 = C_Texto
+    label.Font = Enum.Font.GothamSemibold
+    label.TextSize = 11
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = bg
+
+    local barBg = Instance.new("Frame")
+    barBg.Size = UDim2.new(1, 0, 0, 6)
+    barBg.Position = UDim2.new(0, 0, 0, 20)
+    barBg.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+    barBg.BorderSizePixel = 0
+    barBg.Parent = bg
+    Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
+
+    local barFill = Instance.new("Frame")
+    barFill.Size = UDim2.new((valorInicial - minV) / (maxV - minV), 0, 1, 0)
+    barFill.BackgroundColor3 = C_Azul
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barBg
+    Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 1, 0)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+    btn.Parent = barBg
+
+    local draggingSlider = false
+    btn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            draggingSlider = true
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            draggingSlider = false
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local mousePos = UserInputService:GetMouseLocation().X
+            local barPos = barBg.AbsolutePosition.X
+            local barSize = barBg.AbsoluteSize.X
+            local percent = math.clamp((mousePos - barPos) / barSize, 0, 1)
+            
+            barFill.Size = UDim2.new(percent, 0, 1, 0)
+            local val = math.floor(minV + (maxV - minV) * percent)
+            label.Text = nome .. ": " .. val
+            callback(val)
+        end
+    end)
+end
+
+-- Adicionando os Botões e Sliders
+criarBotao("Fly", 0, function(v) 
+    flyOn = v
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    if flyOn then
+        local bv = Instance.new("BodyVelocity")
+        bv.Name = "BogaFly"
+        bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+        bv.Velocity = Vector3.zero
+        bv.Parent = hrp
+        
+        flyConnection = RunService.RenderStepped:Connect(function()
+            if not flyOn or not char or not char:FindFirstChild("HumanoidRootPart") then return end
+            local moveDir = Camera.CFrame.LookVector * (UserInputService:IsKeyDown(Enum.KeyCode.W) and 1 or 0)
+            moveDir = moveDir + (Camera.CFrame.LookVector * -1) * (UserInputService:IsKeyDown(Enum.KeyCode.S) and 1 or 0)
+            moveDir = moveDir + (Camera.CFrame.RightVector) * (UserInputService:IsKeyDown(Enum.KeyCode.D) and 1 or 0)
+            moveDir = moveDir + (Camera.CFrame.RightVector * -1) * (UserInputService:IsKeyDown(Enum.KeyCode.A) and 1 or 0)
+            
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir + Vector3.new(0, -1, 0) end
+            
+            if moveDir.Magnitude > 0 then
+                char.HumanoidRootPart.Velocity = moveDir.Unit * flySpeed
+            else
+                char.HumanoidRootPart.Velocity = Vector3.zero
+            end
+        end)
+    else
+        if flyConnection then flyConnection:Disconnect() end
+        local bv = hrp:FindFirstChild("BogaFly")
+        if bv then bv:Destroy() end
+        hrp.Velocity = Vector3.zero
+    end
+end)
+
+criarSlider("Velocidade do Fly", 35, 10, 500, flySpeed, function(v) flySpeed = v end)
+
+criarBotao("Speed", 75, function(v) 
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChildOfClass("Humanoid") then
+        char.Humanoid.WalkSpeed = v and speedValue or 16
+    end
+end)
+
+criarSlider("Velocidade do Speed", 110, 16, 200, speedValue, function(v) 
+    speedValue = v
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChildOfClass("Humanoid") then
+        -- Só aplica se o botão de Speed estiver ligado
+        local btnSpeed = content:GetChildren()[6] -- Referência ao botão Speed
+        if btnSpeed and btnSpeed.Text:find("%[ON%]") then
+            char.Humanoid.WalkSpeed = v
+        end
+    end
+end)
+
+criarBotao("NOCLIP", 150, function(v) noclipOn = v end)
+
+criarBotao("ESP GUN", 185, function(v) 
+    espOn = v 
+    if not v then
+        for _, v in pairs(workspace:GetChildren()) do
+            if v.Name == "BogaESPLine" then v:Destroy() end
+        end
+    end
+end)
 
 -- FOV
 local fov = Instance.new("Frame")
@@ -101,7 +236,7 @@ Instance.new("UICorner", fov).CornerRadius = UDim.new(1, 0)
 local fovStroke = Instance.new("UIStroke", fov)
 fovStroke.Color = C_Azul fovStroke.Thickness = 1.5 fovStroke.Transparency = 0.3
 
--- Arrastar
+-- Arrastar Janela
 local dragging, dragInput, dragStart, startPos
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -122,162 +257,59 @@ end)
 local minimizado = false
 minBtn.MouseButton1Click:Connect(function()
     minimizado = not minimizado
-    mainFrame.Size = minimizado and UDim2.new(0, 260, 0, 35) or UDim2.new(0, 260, 0, 300)
+    mainFrame.Size = minimizado and UDim2.new(0, 280, 0, 35) or UDim2.new(0, 280, 0, 380)
     content.Visible = not minimizado
     minBtn.Text = minimizado and "+" or "–"
 end)
 
-local function getItems(plr)
-    local temFaca, temPistola = false, false
-    if not plr.Character then return temFaca, temPistola end
-    for _, tool in pairs(plr.Character:GetChildren()) do
-        if tool:IsA("Tool") then
-            if tool.Name:lower() == "knife" then temFaca = true end
-            if tool.Name:lower() == "gun" then temPistola = true end
-        end
-    end
-    local bp = plr:FindFirstChild("Backpack")
-    if bp then
-        for _, tool in pairs(bp:GetChildren()) do
-            if tool:IsA("Tool") then
-                if tool.Name:lower() == "knife" then temFaca = true end
-                if tool.Name:lower() == "gun" then temPistola = true end
-            end
-        end
-    end
-    return temFaca, temPistola
-end
-
--- Loop Pesado do Auto-Pegar Gun
-task.spawn(function()
-    while task.wait(0.4) do -- 0.4s para o jogo não bloquear o TP por excesso de velocidade
-        if not autoXerifeOn then continue end
-        
+-- Lógica Noclip
+RunService.Stepped:Connect(function()
+    if noclipOn then
         local char = LocalPlayer.Character
-        if not char then continue end
-        local hrp = char:FindFirstChild("HumanoidRootPart")
-        if not hrp then continue end
-        
-        -- Se já tiver a arma, nem procura
-        local temGun, _ = getItems(LocalPlayer)
-        if temGun then continue end
-        
-        local gunEncontrada = nil
-        -- Procura a Tool chamada "Gun" no jogo inteiro
-        for _, v in pairs(workspace:GetDescendants()) do
-            if v.Name == "Gun" and v:IsA("Tool") then
-                gunEncontrada = v
-                break
-            end
-        end
-        
-        if gunEncontrada and gunEncontrada:FindFirstChild("Handle") then
-            local handle = gunEncontrada.Handle
-            -- Teletransporta EXATAMENTE para cima do Handle da arma
-            char:PivotTo(CFrame.new(handle.Position + Vector3.new(0, 1, 0)))
-            
-            -- Força a pegar a arma (move para a mochila)
-            task.wait(0.2)
-            if gunEncontrada.Parent == workspace then
-                gunEncontrada.Parent = LocalPlayer.Backpack
-            end
-            
-            -- Se tiver ProximityPrompt, aperta
-            local prompt = gunEncontrada:FindFirstChildOfClass("ProximityPrompt")
-            if prompt then
-                pcall(function() fireproximityprompt(prompt) end)
+        if char then
+            for _, v in pairs(char:GetDescendants()) do
+                if v:IsA("BasePart") and v.CanCollide then
+                    v.CanCollide = false
+                end
             end
         end
     end
 end)
 
--- Atualização da Mira e Tiro
+-- Lógica ESP Gun
 RunService.RenderStepped:Connect(function()
-    local estouComFaca = false
-    local estouComPistola = false
+    if not espOn then return end
     local char = LocalPlayer.Character
-    
-    if char then
-        for _, tool in pairs(char:GetChildren()) do
-            if tool:IsA("Tool") then
-                if tool.Name:lower() == "knife" then estouComFaca = true end
-                if tool.Name:lower() == "gun" then estouComPistola = true end
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    local hrp = char.HumanoidRootPart
+
+    local gunPos = nil
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v.Name == "Gun" and (v:IsA("Tool") or v:IsA("Model")) then
+            if v:FindFirstChild("Handle") then gunPos = v.Handle.Position
+            elseif v:FindFirstChild("HumanoidRootPart") then gunPos = v.HumanoidRootPart.Position
+            elseif v:IsA("BasePart") then gunPos = v.Position
             end
+            if gunPos then break end
         end
     end
 
-    if aimOn and (estouComFaca or estouComPistola) then
-        local alvo, menorDist = nil, 140
-        local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LocalPlayer and p.Character then
-                local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("HumanoidRootPart")
-                local hum = p.Character:FindFirstChildOfClass("Humanoid")
-                if torso and hum and hum.Health > 0 then
-                    local telaPos, naTela = Camera:WorldToViewportPoint(torso.Position)
-                    if naTela then
-                        local dist = (Vector2.new(telaPos.X, telaPos.Y) - centro).Magnitude
-                        if dist < menorDist then menorDist = dist alvo = torso end
-                    end
-                end
-            end
+    local espLine = workspace:FindFirstChild("BogaESPLine")
+    if gunPos then
+        if not espLine then
+            espLine = Instance.new("Part")
+            espLine.Name = "BogaESPLine"
+            espLine.Anchored = true
+            espLine.CanCollide = false
+            espLine.Material = Enum.Material.Neon
+            espLine.Color = C_Azul
+            espLine.Transparency = 0.5
+            espLine.Parent = workspace
         end
-        if alvo then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.25) end
-    end
-
-    if autoXerifeOn and estouComPistola then
-        local assassino = nil
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LocalPlayer and p.Character then
-                local temFaca = getItems(p)
-                if temFaca then
-                    assassino = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("HumanoidRootPart")
-                    if assassino then break end
-                end
-            end
-        end
-        
-        if assassino then
-            Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, assassino.Position), 0.8)
-            VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-            VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-        end
-    end
-end)
-
--- Loop Visual (Inventário e Hitbox)
-task.spawn(function()
-    while task.wait(0.3) do
-        pcall(function()
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LocalPlayer and p.Character then
-                    local hrp = p.Character:FindFirstChild("HumanoidRootPart")
-                    local head = p.Character:FindFirstChild("Head")
-                    local temFaca, temPistola = getItems(p)
-                    
-                    if hitboxOn and hrp and temFaca then
-                        hrp.Size = Vector3.new(8, 8, 8) hrp.Transparency = 0.5
-                    elseif hrp and hrp.Size == Vector3.new(8,8,8) then
-                        hrp.Size = Vector3.new(2, 2, 1) hrp.Transparency = 1
-                    end
-
-                    if invOn and head then
-                        local bb = head:FindFirstChild("BogaBB")
-                        if not bb then
-                            bb = Instance.new("BillboardGui") bb.Name = "BogaBB" bb.Size = UDim2.new(0, 100, 0, 30) bb.StudsOffset = Vector3.new(0, 2, 0) bb.AlwaysOnTop = true bb.Parent = head
-                            local txt = Instance.new("TextLabel", bb) txt.Size = UDim2.new(1, 0, 1, 0) txt.BackgroundTransparency = 1 txt.Font = Enum.Font.GothamBold txt.TextSize = 14 txt.TextStrokeTransparency = 0.5
-                        end
-                        local txt = bb:FindFirstChildOfClass("TextLabel")
-                        if txt then
-                            if temFaca then txt.Text = "🔪 Knife" txt.TextColor3 = C_Vermelho
-                            elseif temPistola then txt.Text = "🔫 Gun" txt.TextColor3 = C_Azul
-                            else txt.Text = "Inocente" txt.TextColor3 = Color3.new(1, 1, 1) end
-                        end
-                    elseif not invOn and head then
-                        local bb = head:FindFirstChild("BogaBB") if bb then bb:Destroy() end
-                    end
-                end
-            end
-        end)
+        local distance = (hrp.Position - gunPos).Magnitude
+        espLine.Size = Vector3.new(0.2, 0.2, distance)
+        espLine.CFrame = CFrame.lookAt(hrp.Position, gunPos) * CFrame.new(0, 0, -distance/2)
+    elseif espLine then
+        espLine:Destroy()
     end
 end)

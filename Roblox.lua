@@ -37,7 +37,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 15, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "BOGA HUB | MM2"
+title.Text = "BOGA HUB | MM2 V1.2"
 title.TextColor3 = C_Azul
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
@@ -87,7 +87,7 @@ end
 criarBotao("Aim Assist", 0, function(v) aimOn = v fov.Visible = v end)
 criarBotao("Inventário", 40, function(v) invOn = v end)
 criarBotao("Hitbox Faca", 80, function(v) hitboxOn = v end)
-criarBotao("Pegar Gun (MM2)", 120, function(v) autoXerifeOn = v end)
+criarBotao("Auto-Pegar Gun (Scanner)", 120, function(v) autoXerifeOn = v end)
 
 -- FOV
 local fov = Instance.new("Frame")
@@ -148,48 +148,63 @@ local function getItems(plr)
     return temFaca, temPistola
 end
 
--- Loop Pesado do Auto-Xerife (Focado no MM2)
+-- SISTEMA SCANNER (Auto-Pegar Gun)
+local procurandoArma = false
 task.spawn(function()
-    while task.wait(0.2) do
-        if not autoXerifeOn then continue end
+    while task.wait(0.1) do
+        if not autoXerifeOn then 
+            procurandoArma = false
+            continue 
+        end
+        
         local char = LocalPlayer.Character
         if not char then continue end
         
-        local armaAchada = nil
+        local temGun, _ = getItems(LocalPlayer)
+        if temGun then
+            procurandoArma = false
+            continue -- Já tem a arma, não precisa fazer nada
+        end
         
-        -- Procura a Gun no workspace
+        local gunEncontrada = nil
+        -- Procura no workspace normal
         for _, v in pairs(workspace:GetDescendants()) do
-            if v.Name:lower() == "gun" and (v:IsA("Tool") or v:IsA("Part") or v:IsA("MeshPart")) then
-                armaAchada = v
+            if v.Name == "Gun" and (v:IsA("Tool") or v:IsA("Part") or v:IsA("Model")) then
+                gunEncontrada = v
                 break
             end
         end
         
-        if armaAchada then
+        if gunEncontrada then
+            -- Se achou a arma, teleporta nela
             local pos = nil
-            if armaAchada:IsA("Tool") and armaAchada:FindFirstChild("Handle") then
-                pos = armaAchada.Handle.Position
-            elseif armaAchada:IsA("BasePart") then
-                pos = armaAchada.Position
+            if gunEncontrada:IsA("Tool") and gunEncontrada:FindFirstChild("Handle") then
+                pos = gunEncontrada.Handle.Position
+            elseif gunEncontrada:IsA("BasePart") then
+                pos = gunEncontrada.Position
+            elseif gunEncontrada:IsA("Model") and gunEncontrada:FindFirstChild("HumanoidRootPart") then
+                pos = gunEncontrada.HumanoidRootPart.Position
+            else
+                pos = gunEncontrada:GetPivot().Position
             end
 
             if pos then
-                -- 1. Teleporta pra cima da arma
                 char:PivotTo(CFrame.new(pos))
-                
-                -- 2. Simula o botão E (para pegar o item no MM2)
-                task.wait(0.1)
+                -- Tenta pegar
+                local prompt = gunEncontrada:FindFirstChildOfClass("ProximityPrompt")
+                if prompt then
+                    pcall(function() fireproximityprompt(prompt) end)
+                end
+                -- Simula o clique E no PC
                 VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
                 VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-                
-                -- 3. Se tiver ProximityPrompt (o "E" na tela), aperta
-                local prompt = armaAchada:FindFirstChildOfClass("ProximityPrompt")
-                if prompt then
-                    fireproximityprompt(prompt)
-                elseif armaAchada:IsA("Tool") then
-                    -- Se for Tool, puxa pro inventário (muitas vezes só de chegar perto já pega)
-                    armaAchada.Parent = char
-                end
+            end
+        else
+            -- SCANNER (Se não achou a arma, viaja pelo mapa pra forçar o jogo a carregar ela)
+            if math.random(1, 5) == 1 then
+                local x = math.random(-150, 150)
+                local z = math.random(-150, 150)
+                char:PivotTo(CFrame.new(x, 100, z)) -- Voando aleatoriamente
             end
         end
     end

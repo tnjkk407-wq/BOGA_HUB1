@@ -10,7 +10,6 @@ gui.Name = "VampireMurder_UI"
 gui.ResetOnSpawn = false
 gui.Parent = game:GetService("CoreGui")
 
--- Cores Tema Vampiro
 local C_Sangue = Color3.fromRGB(180, 0, 0)
 local C_Roxo = Color3.fromRGB(120, 0, 180)
 local C_Fundo = Color3.fromRGB(10, 5, 10)
@@ -19,8 +18,8 @@ local C_Texto = Color3.fromRGB(220, 220, 220)
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "Main"
-mainFrame.Size = UDim2.new(0, 250, 0, 360)
-mainFrame.Position = UDim2.new(0.5, -125, 0.5, -180)
+mainFrame.Size = UDim2.new(0, 250, 0, 400)
+mainFrame.Position = UDim2.new(0.5, -125, 0.5, -200)
 mainFrame.BackgroundColor3 = C_Fundo
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = gui
@@ -65,13 +64,13 @@ content.Parent = mainFrame
 
 local function criarBotao(nome, yPos, callback)
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 0, 40)
+    btn.Size = UDim2.new(1, 0, 0, 35)
     btn.Position = UDim2.new(0, 0, 0, yPos)
     btn.BackgroundColor3 = C_Hover
     btn.Text = nome .. " [OFF]"
     btn.TextColor3 = C_Texto
     btn.Font = Enum.Font.GothamSemibold
-    btn.TextSize = 13
+    btn.TextSize = 12
     btn.AutoButtonColor = false
     btn.Parent = content
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
@@ -86,13 +85,11 @@ local function criarBotao(nome, yPos, callback)
     return btn
 end
 
-local aimOn = false
-local espOn = false
-local noclipOn = false
-local autoPlayOn = false
+local silentAimOn, espOn, noclipOn, autoPlayOn, hitboxOn = false, false, false, false, false
 
-criarBotao("Aim Assist (Gruda Todos)", 0, function(v) aimOn = v fov.Visible = v end)
-criarBotao("ESP (Ver Cargos)", 45, function(v) 
+criarBotao("Silent Aim (Bala Teleguiada)", 0, function(v) silentAimOn = v end)
+criarBotao("Hitbox Gigante (Faca/Tiro)", 40, function(v) hitboxOn = v end)
+criarBotao("ESP (Ver Cargos)", 80, function(v) 
     espOn = v
     if not v then
         for _, p in ipairs(Players:GetPlayers()) do
@@ -103,14 +100,14 @@ criarBotao("ESP (Ver Cargos)", 45, function(v)
         end
     end
 end)
-criarBotao("Speed 45", 90, function(v) 
+criarBotao("Speed 45", 120, function(v) 
     local char = LocalPlayer.Character
     if char and char:FindFirstChildOfClass("Humanoid") then
         char.Humanoid.WalkSpeed = v and 45 or 16
     end
 end)
-criarBotao("Noclip (Atravessar)", 135, function(v) noclipOn = v end)
-criarBotao("AutoPlay (Jogar Sozinho)", 180, function(v) autoPlayOn = v end)
+criarBotao("Noclip (Atravessar)", 160, function(v) noclipOn = v end)
+criarBotao("AutoCoin (Pegar Moedas)", 200, function(v) autoPlayOn = v end)
 
 local fov = Instance.new("Frame")
 fov.Size = UDim2.new(0, 280, 0, 280)
@@ -149,7 +146,7 @@ minBtn.MouseButton1Click:Connect(function()
         TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 35)}):Play()
         content.Visible = false minBtn.Text = "+"
     else
-        TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 360)}):Play()
+        TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 400)}):Play()
         content.Visible = true minBtn.Text = "–"
     end
 end)
@@ -191,100 +188,90 @@ local function getCargo(plr)
     return "Inocente"
 end
 
--- LÓGICA AUTOPLAY (JOGAR SOZINHO)
+-- Hitbox Gigante
+RunService.Stepped:Connect(function()
+    if hitboxOn then
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character then
+                local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+                local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso")
+                local head = p.Character:FindFirstChild("Head")
+                if hrp then hrp.Size = Vector3.new(10, 10, 10) hrp.Transparency = 0.5 hrp.CanCollide = false end
+                if torso then torso.Size = Vector3.new(8, 8, 8) torso.Transparency = 0.5 end
+                if head then head.Size = Vector3.new(6, 6, 6) end
+            end
+        end
+    else
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character then
+                local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+                local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso")
+                local head = p.Character:FindFirstChild("Head")
+                if hrp and hrp.Size == Vector3.new(10, 10, 10) then hrp.Size = Vector3.new(2, 2, 1) hrp.Transparency = 1 end
+                if torso and torso.Size == Vector3.new(8, 8, 8) then torso.Size = Vector3.new(2, 2, 1) torso.Transparency = 0 end
+                if head and head.Size == Vector3.new(6, 6, 6) then head.Size = Vector3.new(1, 1, 1) end
+            end
+        end
+    end
+end)
+
+-- Silent Aim
+local oldNamecall
+oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+    local method = getnamecallmethod()
+    if silentAimOn and (method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" or method == "Raycast") then
+        local args = {...}
+        local origem = args[1].Origin
+        local direcao = args[1].Direction
+        local alvo, menorDist = nil, 500 
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character then
+                local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("Head")
+                if torso then
+                    local dist = (torso.Position - origem).Magnitude
+                    if dist < menorDist then menorDist = dist alvo = torso end
+                end
+            end
+        end
+        if alvo then
+            local novaDirecao = (alvo.Position - origem).Unit * direcao.Magnitude
+            if method == "Raycast" then args[2] = novaDirecao else args[1] = Ray.new(origem, novaDirecao) end
+            return oldNamecall(self, unpack(args))
+        end
+    end
+    return oldNamecall(self, ...)
+end)
+
+-- AUTOCOIN (RADAR DE MOEDAS)
 task.spawn(function()
-    while task.wait(0.2) do
+    while task.wait(0.1) do
         if autoPlayOn then
             local char = LocalPlayer.Character
             if char and char:FindFirstChild("HumanoidRootPart") then
-                local meuCargo = getCargo(LocalPlayer)
+                local moedaAchada = nil
                 
-                -- Se for INOCENTE, foge do Murder e pega moedas
-                if meuCargo == "Inocente" then
-                    local murderChar = nil
-                    for _, p in ipairs(Players:GetPlayers()) do
-                        if getCargo(p) == "Murder" and p.Character then
-                            murderChar = p.Character
+                -- 1. Procura no workspace por QUALQUER COISA que pareça moeda
+                for _, v in pairs(workspace:GetDescendants()) do
+                    if v:IsA("BasePart") then
+                        local n = v.Name:lower()
+                        if n:find("coin") or n:find("moeda") or n:find("cash") or n:find("dinheiro") or n:find("reward") or n == "part" then
+                            -- Se for uma parte solta e estiver perto do chão (para n pegar mapa)
+                            moedaAchada = v
                             break
                         end
                     end
-                    
-                    -- Se o Murder estiver perto, corre pra longe
-                    if murderChar and murderChar:FindFirstChild("HumanoidRootPart") then
-                        local dist = (char.HumanoidRootPart.Position - murderChar.HumanoidRootPart.Position).Magnitude
-                        if dist < 40 then
-                            -- Vai pra direção oposta ao Murder
-                            local fogePos = char.HumanoidRootPart.Position + (char.HumanoidRootPart.Position - murderChar.HumanoidRootPart.Position).Unit * 30
-                            char:PivotTo(CFrame.new(fogePos))
-                        end
-                    end
-                    
-                    -- Procura moedas (Coin) no mapa
-                    for _, v in pairs(workspace:GetDescendants()) do
-                        if v:IsA("BasePart") and (v.Name:lower() == "coin" or v.Name:lower() == "moeda") then
-                            char:PivotTo(CFrame.new(v.Position + Vector3.new(0, 2, 0)))
-                            break
-                        end
-                    end
-                    
-                -- Se for MURDER, vai atrás dos inocentes
-                elseif meuCargo == "Murder" then
-                    for _, p in ipairs(Players:GetPlayers()) do
-                        if p ~= LocalPlayer and p.Character and getCargo(p) == "Inocente" then
-                            local alvoChar = p.Character
-                            if alvoChar:FindFirstChild("HumanoidRootPart") then
-                                -- Teleporta pra perto do inocente para matar
-                                char:PivotTo(alvoChar.HumanoidRootPart.CFrame * CFrame.new(0, 0, -3))
-                                break
-                            end
-                        end
-                    end
-                    
-                -- Se for XERIFE, caça o Murder
-                elseif meuCargo == "Xerife" then
-                    for _, p in ipairs(Players:GetPlayers()) do
-                        if p ~= LocalPlayer and p.Character and getCargo(p) == "Murder" then
-                            local alvoChar = p.Character
-                            if alvoChar:FindFirstChild("HumanoidRootPart") then
-                                -- Fica de olho no murder
-                                char:PivotTo(alvoChar.HumanoidRootPart.CFrame * CFrame.new(0, 5, 10))
-                                break
-                            end
-                        end
-                    end
+                end
+                
+                -- 2. Se achou, vai pra cima (PivotTo para pegar sem cair do mapa)
+                if moedaAchada then
+                    char:PivotTo(CFrame.new(moedaAchada.Position + Vector3.new(0, 3, 0)))
                 end
             end
         end
     end
 end)
 
--- AIMBOT (FUNCIONA EM QUALQUER CARGO)
-local function updateAim()
-    if not aimOn then return end
-
-    local alvo, menorDist = nil, 140
-    local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
-
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character then
-            local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("Head")
-            local hum = p.Character:FindFirstChildOfClass("Humanoid")
-            
-            if torso and hum and hum.Health > 0 then
-                local telaPos, naTela = Camera:WorldToViewportPoint(torso.Position)
-                if naTela then
-                    local dist = (Vector2.new(telaPos.X, telaPos.Y) - centro).Magnitude
-                    if dist < menorDist then menorDist = dist alvo = torso end
-                end
-            end
-        end
-    end
-    
-    if alvo then
-        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.35)
-    end
-end
-
+-- ESP
 local function updateESP()
     if not espOn then return end
     for _, p in ipairs(Players:GetPlayers()) do
@@ -310,7 +297,6 @@ local function updateESP()
     end
 end
 
-RunService.RenderStepped:Connect(updateAim)
 task.spawn(function()
     while task.wait(0.5) do updateESP() end
 end)

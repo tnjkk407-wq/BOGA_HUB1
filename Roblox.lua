@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local VirtualUser = game:GetService("VirtualUser")
 local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
@@ -18,8 +19,8 @@ local C_Texto = Color3.fromRGB(220, 220, 220)
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "Main"
-mainFrame.Size = UDim2.new(0, 250, 0, 480)
-mainFrame.Position = UDim2.new(0.5, -125, 0.5, -240)
+mainFrame.Size = UDim2.new(0, 250, 0, 560)
+mainFrame.Position = UDim2.new(0.5, -125, 0.5, -280)
 mainFrame.BackgroundColor3 = C_Fundo
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = gui
@@ -56,10 +57,12 @@ minBtn.Font = Enum.Font.GothamBold
 minBtn.TextSize = 20
 minBtn.Parent = header
 
-local content = Instance.new("Frame")
+local content = Instance.new("ScrollingFrame") -- Usei Scrolling para caber tudo
 content.Size = UDim2.new(1, -20, 1, -45)
 content.Position = UDim2.new(0, 10, 0, 40)
 content.BackgroundTransparency = 1
+content.ScrollBarThickness = 3
+content.CanvasSize = UDim2.new(0, 0, 0, 650)
 content.Parent = mainFrame
 
 local function criarBotao(nome, yPos, callback)
@@ -86,11 +89,12 @@ local function criarBotao(nome, yPos, callback)
 end
 
 local aimOn, espOn, noclipOn, zonaSafeOn, hitboxOn, tpGunOn = false, false, false, false, false, false
-local tpAllOn, tpXerifeOn = false, false
+local tpAllOn, tpXerifeOn, autoKillOn, flyOn = false, false, false, false
 
 criarBotao("Aimbot (Gruda Todos)", 0, function(v) aimOn = v fov.Visible = v end)
-criarBotao("Boneco Gigante (Largo)", 40, function(v) hitboxOn = v end)
-criarBotao("ESP (Ver Cargos)", 80, function(v) 
+criarBotao("Auto-Kill (Matar Auto)", 40, function(v) autoKillOn = v end)
+criarBotao("Boneco Gigante (Largo)", 80, function(v) hitboxOn = v end)
+criarBotao("ESP (Ver Cargos)", 120, function(v) 
     espOn = v
     if not v then
         for _, p in ipairs(Players:GetPlayers()) do
@@ -101,17 +105,18 @@ criarBotao("ESP (Ver Cargos)", 80, function(v)
         end
     end
 end)
-criarBotao("Speed 45", 120, function(v) 
+criarBotao("Speed 45", 160, function(v) 
     local char = LocalPlayer.Character
     if char and char:FindFirstChildOfClass("Humanoid") then
         char.Humanoid.WalkSpeed = v and 45 or 16
     end
 end)
-criarBotao("Noclip (Atravessar)", 160, function(v) noclipOn = v end)
-criarBotao("TP ZonaSafe (Moedas)", 200, function(v) zonaSafeOn = v end)
-criarBotao("TP Xerife Morto (Gun)", 240, function(v) tpGunOn = v end)
-criarBotao("TP All (Matar Geral)", 280, function(v) tpAllOn = v end)
-criarBotao("TP Xerife (Atrás do Murder)", 320, function(v) tpXerifeOn = v end)
+criarBotao("Fly (Voar)", 200, function(v) flyOn = v end)
+criarBotao("Noclip (Atravessar)", 240, function(v) noclipOn = v end)
+criarBotao("TP ZonaSafe (Moedas)", 280, function(v) zonaSafeOn = v end)
+criarBotao("TP Xerife Morto (Gun)", 320, function(v) tpGunOn = v end)
+criarBotao("TP All (Matar Geral)", 360, function(v) tpAllOn = v end)
+criarBotao("TP Xerife (Atrás do Murder)", 400, function(v) tpXerifeOn = v end)
 
 local fov = Instance.new("Frame")
 fov.Size = UDim2.new(0, 280, 0, 280)
@@ -150,7 +155,7 @@ minBtn.MouseButton1Click:Connect(function()
         TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 35)}):Play()
         content.Visible = false minBtn.Text = "+"
     else
-        TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 480)}):Play()
+        TweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = UDim2.new(0, 250, 0, 560)}):Play()
         content.Visible = true minBtn.Text = "–"
     end
 end)
@@ -162,6 +167,58 @@ RunService.Stepped:Connect(function()
             for _, v in pairs(char:GetDescendants()) do
                 if v:IsA("BasePart") and v.CanCollide then v.CanCollide = false end
             end
+        end
+    end
+end)
+
+-- FLY ESTÁVEL
+local flyConnection
+RunService.Stepped:Connect(function()
+    if flyOn then
+        local char = LocalPlayer.Character
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            if not char.HumanoidRootPart:FindFirstChild("VampireFly") then
+                local bv = Instance.new("BodyVelocity")
+                bv.Name = "VampireFly"
+                bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+                bv.Velocity = Vector3.new(0, 0, 0)
+                bv.Parent = char.HumanoidRootPart
+            end
+            
+            -- Pega o movimento do jogador
+            local hrp = char.HumanoidRootPart
+            local moveDir = Vector3.zero
+            local camera = workspace.CurrentCamera
+            
+            -- Movimento WASD (se tiver teclado) ou Joystick (Celular)
+            local joy = LocalPlayer.PlayerGui:FindFirstChild("TouchGui")
+            if joy then
+                local thumb = joy:FindFirstChild("TouchControlFrame") and joy.TouchControlFrame:FindFirstChild("Thumbstick")
+                if thumb then
+                    local x = thumb.Position.X.Scale * 2 - 1
+                    local y = -(thumb.Position.Y.Scale * 2 - 1)
+                    moveDir = Vector3.new(x, 0, y)
+                end
+            else
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + camera.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - camera.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - camera.CFrame.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + camera.CFrame.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir - Vector3.new(0, 1, 0) end
+            end
+            
+            if moveDir.Magnitude > 0 then
+                hrp.Velocity = moveDir.Unit * 50
+            else
+                hrp.Velocity = Vector3.new(0, 0, 0)
+            end
+        end
+    else
+        local char = LocalPlayer.Character
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            local bv = char.HumanoidRootPart:FindFirstChild("VampireFly")
+            if bv then bv:Destroy() end
         end
     end
 end)
@@ -239,6 +296,51 @@ local function updateAim()
     if alvo then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.35) end
 end
 
+-- AUTO KILL (MATAR AUTOMÁTICO)
+task.spawn(function()
+    while task.wait(0.1) do
+        if autoKillOn then
+            local meuCargo = getCargo(LocalPlayer)
+            local char = LocalPlayer.Character
+            
+            if char and char:FindFirstChild("HumanoidRootPart") then
+                -- Se for MURDER, procura alguém perto para atirar a faca
+                if meuCargo == "Murder" then
+                    for _, p in ipairs(Players:GetPlayers()) do
+                        if p ~= LocalPlayer and p.Character then
+                            local hrpAlvo = p.Character:FindFirstChild("HumanoidRootPart")
+                            if hrpAlvo then
+                                local dist = (char.HumanoidRootPart.Position - hrpAlvo.Position).Magnitude
+                                if dist < 15 then -- Se tiver perto o suficiente para a faca
+                                    -- Aperta o botão esquerdo (Ataca com a faca)
+                                    VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+                                    task.wait(0.1)
+                                    VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+                                end
+                            end
+                        end
+                    end
+                -- Se for XERIFE, atira automaticamente no Murder
+                elseif meuCargo == "Xerife" then
+                    for _, p in ipairs(Players:GetPlayers()) do
+                        if p ~= LocalPlayer and p.Character and getCargo(p) == "Murder" then
+                            local hrpMurder = p.Character:FindFirstChild("HumanoidRootPart")
+                            if hrpMurder then
+                                -- Trava a câmera na cabeça do Murder
+                                Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, hrpMurder.Position), 0.8)
+                                -- Atira
+                                VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+                                task.wait(0.1)
+                                VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
 -- TP ZONASAFE (MOEDAS)
 task.spawn(function()
     while task.wait(0.1) do
@@ -303,7 +405,7 @@ task.spawn(function()
     end
 end)
 
--- TP ALL (MURDER - MATAR GERAL)
+-- TP ALL (MURDER)
 task.spawn(function()
     while task.wait(0.4) do
         if tpAllOn then
@@ -313,32 +415,24 @@ task.spawn(function()
                 if meuCargo == "Murder" then
                     local alvoMaisProximo = nil
                     local menorDist = 9999
-                    
                     for _, p in ipairs(Players:GetPlayers()) do
                         if p ~= LocalPlayer and p.Character and getCargo(p) ~= "Murder" then
                             local hrpAlvo = p.Character:FindFirstChild("HumanoidRootPart")
                             local humAlvo = p.Character:FindFirstChildOfClass("Humanoid")
                             if hrpAlvo and humAlvo and humAlvo.Health > 0 then
                                 local dist = (char.HumanoidRootPart.Position - hrpAlvo.Position).Magnitude
-                                if dist < menorDist then
-                                    menorDist = dist
-                                    alvoMaisProximo = hrpAlvo
-                                end
+                                if dist < menorDist then menorDist = dist alvoMaisProximo = hrpAlvo end
                             end
                         end
                     end
-                    
-                    if alvoMaisProximo then
-                        -- Teleporta ATRÁS do alvo
-                        char:PivotTo(alvoMaisProximo.CFrame * CFrame.new(0, 0, 3))
-                    end
+                    if alvoMaisProximo then char:PivotTo(alvoMaisProximo.CFrame * CFrame.new(0, 0, 3)) end
                 end
             end
         end
     end
 end)
 
--- TP XERIFE (ATRÁS DO MURDER)
+-- TP XERIFE
 task.spawn(function()
     while task.wait(0.4) do
         if tpXerifeOn then
@@ -350,7 +444,6 @@ task.spawn(function()
                         if p ~= LocalPlayer and p.Character and getCargo(p) == "Murder" then
                             local hrpMurder = p.Character:FindFirstChild("HumanoidRootPart")
                             if hrpMurder then
-                                -- Teleporta ATRÁS do Murder
                                 char:PivotTo(hrpMurder.CFrame * CFrame.new(0, 0, 3))
                                 break
                             end

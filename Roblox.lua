@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local VirtualUser = game:GetService("VirtualUser")
 local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
@@ -40,7 +41,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 15, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "BOGA HUB | v1.2"
+title.Text = "BOGA HUB | v1.3"
 title.TextColor3 = C_Azul
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
@@ -89,7 +90,8 @@ local aimOn = false
 local espOn = false
 local noclipOn = false
 
-criarBotao("Aim Assist (FOV)", 0, function(v) aimOn = v fov.Visible = v end)
+-- O AIM ASSIST AGORA VEM COM AUTO-SHOOT (TIRO AUTOMÁTICO)
+criarBotao("Aim Assist + Auto-Tiro", 0, function(v) aimOn = v fov.Visible = v end)
 criarBotao("ESP (Ver Cargos)", 45, function(v) 
     espOn = v
     if not v then
@@ -162,11 +164,10 @@ RunService.Stepped:Connect(function()
     end
 end)
 
--- LÓGICA DE CARGO (MURDER E XERIFE)
+-- LÓGICA DE CARGO (MANTIDA SÓ PARA O ESP)
 local function getCargo(plr)
     if not plr.Character then return "Inocente" end
     local temMurder, temXerife = false, false
-    
     local function checarObj(obj)
         if not obj then return end
         local name = obj.Name:lower()
@@ -175,78 +176,64 @@ local function getCargo(plr)
             if name:find("gun") or name:find("sheriff") or name:find("xerife") then temXerife = true end
         end
     end
-
-    -- 1. Procura na mão
     for _, obj in pairs(plr.Character:GetChildren()) do checarObj(obj) end
-    
-    -- 2. Procura na Mochila
     local bp = plr:FindFirstChild("Backpack")
     if bp then for _, obj in pairs(bp:GetChildren()) do checarObj(obj) end end
-    
-    -- 3. Procura nos arquivos ocultos (getnilinstances)
     if getnilinstances then
         for _, obj in pairs(getnilinstances()) do
             pcall(function()
-                if obj:IsA("Tool") and (obj.Parent == plr or (obj.Parent and obj.Parent.Parent == plr)) then
-                    checarObj(obj)
-                end
+                if obj:IsA("Tool") and (obj.Parent == plr or (obj.Parent and obj.Parent.Parent == plr)) then checarObj(obj) end
             end)
         end
     end
-    
     if temMurder then return "Murder" end
     if temXerife then return "Xerife" end
     return "Inocente"
 end
 
+-- AIMBOT BRUTAL + AUTO-TIRO
 local function updateAim()
     if not aimOn then return end
-    
-    local meuCargo = getCargo(LocalPlayer)
-    if meuCargo == "Inocente" then return end -- Inocente não tem aimbot
+
+    -- Verifica se estou com a arma na mão
+    local estouComArma = false
+    if LocalPlayer.Character then
+        for _, obj in pairs(LocalPlayer.Character:GetChildren()) do
+            if obj:IsA("Tool") and (obj.Name:lower():find("gun") or obj.Name:lower():find("xerife")) then
+                estouComArma = true
+            end
+        end
+    end
 
     local alvo, menorDist = nil, 140
     local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
 
+    -- Mira em QUALQUER jogador (sem filtro de cargo)
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
-            local cargoDele = getCargo(p)
+            local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("Head")
+            local hum = p.Character:FindFirstChildOfClass("Humanoid")
             
-            local podeMirar = false
-            -- O SEGREDO PARA NÃO PARAR DE GRUDAR:
-            -- Se for Murder, mira em todo mundo.
-            -- Se for Xerife, mira no Murder. 
-            -- MAS se o Xerife estiver com a arma na mão e o cara tiver com faca na mão, mira nele de qualquer jeito.
-            if meuCargo == "Murder" then 
-                podeMirar = true 
-            elseif meuCargo == "Xerife" then 
-                if cargoDele == "Murder" then podeMirar = true end
-                -- Fallback: Se o cara tiver uma Tool na mão com nome de faca, mira nele.
-                for _, obj in pairs(p.Character:GetChildren()) do
-                    if obj:IsA("Tool") and (obj.Name:lower():find("knife") or obj.Name:lower():find("faca")) then
-                        podeMirar = true
-                    end
-                end
-            end
-
-            if podeMirar then
-                local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("Head")
-                local hum = p.Character:FindFirstChildOfClass("Humanoid")
-                
-                if torso and hum and hum.Health > 0 then
-                    local telaPos, naTela = Camera:WorldToViewportPoint(torso.Position)
-                    if naTela then
-                        local dist = (Vector2.new(telaPos.X, telaPos.Y) - centro).Magnitude
-                        if dist < menorDist then menorDist = dist alvo = torso end
-                    end
+            if torso and hum and hum.Health > 0 then
+                local telaPos, naTela = Camera:WorldToViewportPoint(torso.Position)
+                if naTela then
+                    local dist = (Vector2.new(telaPos.X, telaPos.Y) - centro).Magnitude
+                    if dist < menorDist then menorDist = dist alvo = torso end
                 end
             end
         end
     end
     
     if alvo then
-        -- Lerp de 0.35 para grudar na hora e não tremer
-        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.35)
+        -- Gruda a mira MUITO rápido
+        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.5)
+        
+        -- Se estiver com a arma na mão, atira automaticamente
+        if estouComArma then
+            VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+            task.wait(0.05) -- Tempo para o jogo registrar o clique
+            VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
+        end
     end
 end
 

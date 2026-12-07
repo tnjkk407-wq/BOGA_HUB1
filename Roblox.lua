@@ -1,489 +1,397 @@
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local VirtualUser = game:GetService("VirtualUser")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
-local LocalPlayer = Players.LocalPlayer
-local Camera = workspace.CurrentCamera
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local HttpService = game:GetService("HttpService")
+local Stats = game:GetService("Stats")
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "VampireMurder_UI"
-gui.ResetOnSpawn = false
-gui.Parent = game:GetService("CoreGui")
+local LP = Players.LocalPlayer
+if not LP then
+    repeat task.wait(0.1) LP = Players.LocalPlayer until LP ~= nil
+end
+local PlayerGui = LP:WaitForChild("PlayerGui")
 
-local C_Sangue = Color3.fromRGB(180, 0, 0)
-local C_Roxo = Color3.fromRGB(120, 0, 180)
-local C_Fundo = Color3.fromRGB(10, 5, 10)
-local C_Hover = Color3.fromRGB(25, 15, 25)
-local C_Texto = Color3.fromRGB(220, 220, 220)
+print("[VampireMurder] Carregando...")
 
-local mainFrame = Instance.new("Frame")
-mainFrame.Name = "Main"
--- Tamanho inicial compacto (280x350)
-mainFrame.Size = UDim2.new(0, 260, 0, 350)
-mainFrame.Position = UDim2.new(0.5, -130, 0.5, -175)
-mainFrame.BackgroundColor3 = C_Fundo
-mainFrame.BorderSizePixel = 0
-mainFrame.ClipsDescendants = true -- Impede que o conteúdo vaze ao minimizar
-mainFrame.Parent = gui
-Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
-local stroke = Instance.new("UIStroke", mainFrame)
-stroke.Color = C_Sangue stroke.Thickness = 1.5
+local M = { alive = true, guis = {}, conns = {}, painters = {}, themeListeners = {}, binds = {} }
+local VERSION = {}
+local WHITE = Color3.fromRGB(255, 255, 255)
 
-local header = Instance.new("Frame")
-header.Name = "Header"
-header.Size = UDim2.new(1, 0, 0, 35)
-header.BackgroundColor3 = C_Hover
-header.BorderSizePixel = 0
-header.Parent = mainFrame
-Instance.new("UICorner", header).CornerRadius = UDim.new(0, 10)
-
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -40, 1, 0)
-title.Position = UDim2.new(0, 15, 0, 0)
-title.BackgroundTransparency = 1
-title.Text = "VAMPIRE MURDER"
-title.TextColor3 = C_Sangue
-title.Font = Enum.Font.GothamBold
-title.TextSize = 14
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = header
-
-local minBtn = Instance.new("TextButton")
-minBtn.Size = UDim2.new(0, 30, 0, 30)
-minBtn.Position = UDim2.new(1, -35, 0, 2.5)
-minBtn.BackgroundTransparency = 1
-minBtn.Text = "–"
-minBtn.TextColor3 = C_Texto
-minBtn.Font = Enum.Font.GothamBold
-minBtn.TextSize = 20
-minBtn.Parent = header
-
--- Scrolling Frame ajustado
-local content = Instance.new("ScrollingFrame")
-content.Name = "Content"
-content.Size = UDim2.new(1, -20, 1, -45)
-content.Position = UDim2.new(0, 10, 0, 40)
-content.BackgroundTransparency = 1
-content.BorderSizePixel = 0
-content.ScrollBarThickness = 4
-content.ScrollBarImageColor3 = C_Sangue
-content.CanvasSize = UDim2.new(0, 0, 0, 580) -- Altura real dos botões
-content.Parent = mainFrame
-
-local function criarBotao(nome, yPos, callback)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 0, 35)
-    btn.Position = UDim2.new(0, 0, 0, yPos)
-    btn.BackgroundColor3 = C_Hover
-    btn.Text = nome .. " [OFF]"
-    btn.TextColor3 = C_Texto
-    btn.Font = Enum.Font.GothamSemibold
-    btn.TextSize = 12
-    btn.AutoButtonColor = false
-    btn.Parent = content
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-
-    local ativado = false
-    btn.MouseButton1Click:Connect(function()
-        ativado = not ativado
-        btn.Text = nome .. (ativado and " [ON]" or " [OFF]")
-        btn.BackgroundColor3 = ativado and C_Roxo or C_Hover
-        callback(ativado)
-    end)
-    return btn
+local function track(conn) table.insert(M.conns, conn) return conn end
+local function new(class, props, parent)
+    local inst = Instance.new(class)
+    if props then for k, v in pairs(props) do inst[k] = v end end
+    if parent then inst.Parent = parent end
+    return inst
+end
+local function corner(inst, radius)
+    local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, radius) c.Parent = inst return c
+end
+local function addStroke(inst, color, thickness, transparency)
+    local s = Instance.new("UIStroke") s.Color = color s.Thickness = thickness or 1 s.Transparency = transparency or 0 s.Parent = inst return s
+end
+local function executor(name)
+    local ok, fn = pcall(function() return rawget(_G, name) end)
+    if ok and type(fn) == "function" then return fn end
+    ok, fn = pcall(function() return getgenv()[name] end)
+    if ok and type(fn) == "function" then return fn end
+    return nil
 end
 
-local aimOn, espOn, noclipOn, zonaSafeOn, hitboxOn, tpGunOn = false, false, false, false, false, false
-local tpAllOn, tpXerifeOn, autoKillOn, flyOn = false, false, false, false
+if _G.__BESTCLIENT_UNINJECT then pcall(_G.__BESTCLIENT_UNINJECT) end
+_G.__BestClientVersion = VERSION
 
-criarBotao("Aimbot (Gruda Todos)", 0, function(v) aimOn = v fov.Visible = v end)
-criarBotao("Auto-Kill (Matar Auto)", 40, function(v) autoKillOn = v end)
-criarBotao("Boneco Gigante (Largo)", 80, function(v) hitboxOn = v end)
-criarBotao("ESP (Ver Cargos)", 120, function(v) 
-    espOn = v
-    if not v then
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p.Character and p.Character:FindFirstChild("Head") then
-                local bb = p.Character.Head:FindFirstChild("VampireBB")
-                if bb then bb:Destroy() end
+do
+    local restore = executor("restorefunction")
+    if _G.__AUTOMATION_SILENT_OLD and restore then
+        pcall(function() restore(_G.__AUTOMATION_SILENT_OLD) end)
+    end
+    _G.__AUTOMATION_SILENT_OLD = nil
+    _G.__AUTOMATION_OLD_DRAWINGS = nil
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj:IsA("Highlight") and (obj.Name:match("^ESP_") or obj.Name == "GunESP") then pcall(function() obj:Destroy() end) end
+    end
+    for _, name in ipairs({ "VampireMurderMenu", "VampireMurderNotifs", "VampireMurderWatermark",
+                            "VampireMurderAdmin", "VampireMurderESP", "AutomationMenu", "AutomationNotifs" }) do
+        local old = PlayerGui:FindFirstChild(name)
+        if old then old:Destroy() end
+    end
+    for _, obj in pairs(workspace:GetChildren()) do
+        if obj.Name == "HB_Real" or obj.Name:match("^HB_") then obj:Destroy() end
+    end
+end
+
+M.Config = {
+    theme = "Vampire",
+    activeTab = "esp",
+    killauraMode = "medium",
+    language = "pt",
+    toggles = {},
+    sliders = {},
+    binds = {},
+    windowPos = nil,
+    watermark = { visible = true, pos = nil },
+}
+
+do
+    local FILE = "vampire_murder_config.json"
+    local writefile = executor("writefile") local readfile = executor("readfile")
+    local isfile = executor("isfile") local delfile = executor("delfile")
+
+    function M.saveConfig()
+        if not writefile then return end
+        local ok, encoded = pcall(function() return HttpService:JSONEncode(M.Config) end)
+        if ok and type(encoded) == "string" then pcall(writefile, FILE, encoded) end
+    end
+
+    local scheduled = false
+    function M.saveDebounced()
+        if scheduled then return end
+        scheduled = true
+        task.delay(0.35, function() scheduled = false M.saveConfig() end)
+    end
+
+    function M.deleteConfig()
+        if delfile then pcall(delfile, FILE) elseif writefile then pcall(writefile, FILE, "{}") end
+    end
+
+    if readfile and isfile then
+        local okExists, exists = pcall(isfile, FILE)
+        if okExists and exists then
+            local okRead, content = pcall(readfile, FILE)
+            if okRead and type(content) == "string" then
+                local okDecode, data = pcall(function() return HttpService:JSONDecode(content) end)
+                if okDecode and type(data) == "table" then
+                    local C = M.Config
+                    if type(data.theme) == "string" then C.theme = data.theme end
+                    if type(data.activeTab) == "string" then C.activeTab = data.activeTab end
+                    if type(data.killauraMode) == "string" then C.killauraMode = data.killauraMode end
+                    if type(data.language) == "string" then C.language = data.language end
+                    if type(data.toggles) == "table" then C.toggles = data.toggles end
+                    if type(data.sliders) == "table" then C.sliders = data.sliders end
+                    if type(data.binds) == "table" then C.binds = data.binds end
+                    if type(data.windowPos) == "table" then C.windowPos = data.windowPos end
+                    if type(data.watermark) == "table" then
+                        if type(data.watermark.visible) == "boolean" then C.watermark.visible = data.watermark.visible end
+                        if type(data.watermark.pos) == "table" then C.watermark.pos = data.watermark.pos end
+                    end
+                end
             end
         end
     end
-end)
-criarBotao("Speed 45", 160, function(v) 
-    local char = LocalPlayer.Character
-    if char and char:FindFirstChildOfClass("Humanoid") then
-        char.Humanoid.WalkSpeed = v and 45 or 16
-    end
-end)
-criarBotao("Fly (Voar)", 200, function(v) flyOn = v end)
-criarBotao("Noclip (Atravessar)", 240, function(v) noclipOn = v end)
-criarBotao("TP ZonaSafe (Moedas)", 280, function(v) zonaSafeOn = v end)
-criarBotao("TP Xerife Morto (Gun)", 320, function(v) tpGunOn = v end)
-criarBotao("TP All (Matar Geral)", 360, function(v) tpAllOn = v end)
-criarBotao("TP Xerife (Atrás do Murder)", 400, function(v) tpXerifeOn = v end)
+end
 
-local fov = Instance.new("Frame")
-fov.Size = UDim2.new(0, 280, 0, 280)
-fov.AnchorPoint = Vector2.new(0.5, 0.5)
-fov.Position = UDim2.new(0.5, 0, 0.5, 0)
-fov.BackgroundTransparency = 1
-fov.Visible = false
-fov.Parent = gui
-Instance.new("UICorner", fov).CornerRadius = UDim.new(1, 0)
-local fovStroke = Instance.new("UIStroke", fov)
-fovStroke.Color = C_Sangue fovStroke.Thickness = 1.5 fovStroke.Transparency = 0.3
+-- TEMAS (Focado em Vampiro)
+do
+    local Themes = {
+        Vampire = { title = "Vampiro", preview = Color3.fromRGB(180, 0, 0),
+            bg = Color3.fromRGB(12, 5, 12), bgDeep = Color3.fromRGB(6, 2, 6), bgLight = Color3.fromRGB(18, 10, 18),
+            card = Color3.fromRGB(25, 15, 25), cardHover = Color3.fromRGB(35, 20, 35), cardActive = Color3.fromRGB(60, 20, 40),
+            accent = Color3.fromRGB(180, 0, 0), accentSoft = Color3.fromRGB(255, 50, 50), accentDim = Color3.fromRGB(100, 0, 0),
+            text = Color3.fromRGB(255, 240, 240), textDim = Color3.fromRGB(200, 170, 170), textMuted = Color3.fromRGB(140, 100, 100),
+            success = Color3.fromRGB(100, 220, 150), danger = Color3.fromRGB(255, 50, 50), warning = Color3.fromRGB(255, 200, 80),
+            info = Color3.fromRGB(120, 0, 180), stroke = Color3.fromRGB(60, 20, 20), strokeSoft = Color3.fromRGB(40, 15, 15) },
+        Sakura = { title = "Sakura", preview = Color3.fromRGB(240, 130, 180),
+            bg = Color3.fromRGB(22, 14, 20), bgDeep = Color3.fromRGB(16, 10, 14), bgLight = Color3.fromRGB(30, 20, 28),
+            card = Color3.fromRGB(36, 24, 34), cardHover = Color3.fromRGB(48, 34, 44), cardActive = Color3.fromRGB(65, 40, 58),
+            accent = Color3.fromRGB(240, 130, 180), accentSoft = Color3.fromRGB(255, 175, 210), accentDim = Color3.fromRGB(160, 80, 120),
+            text = Color3.fromRGB(255, 240, 250), textDim = Color3.fromRGB(220, 180, 200), textMuted = Color3.fromRGB(145, 110, 130),
+            success = Color3.fromRGB(120, 230, 160), danger = Color3.fromRGB(255, 100, 130), warning = Color3.fromRGB(255, 200, 120),
+            info = Color3.fromRGB(130, 180, 255), stroke = Color3.fromRGB(60, 40, 52), strokeSoft = Color3.fromRGB(42, 28, 38) },
+        Cyber = { title = "Cyberpunk", preview = Color3.fromRGB(0, 240, 255),
+            bg = Color3.fromRGB(8, 12, 20), bgDeep = Color3.fromRGB(4, 6, 12), bgLight = Color3.fromRGB(12, 18, 28),
+            card = Color3.fromRGB(16, 24, 36), cardHover = Color3.fromRGB(22, 34, 48), cardActive = Color3.fromRGB(0, 50, 70),
+            accent = Color3.fromRGB(0, 240, 255), accentSoft = Color3.fromRGB(100, 255, 255), accentDim = Color3.fromRGB(0, 140, 160),
+            text = Color3.fromRGB(230, 250, 255), textDim = Color3.fromRGB(140, 200, 220), textMuted = Color3.fromRGB(70, 110, 130),
+            success = Color3.fromRGB(0, 255, 140), danger = Color3.fromRGB(255, 60, 120), warning = Color3.fromRGB(255, 220, 60),
+            info = Color3.fromRGB(0, 200, 255), stroke = Color3.fromRGB(0, 80, 100), strokeSoft = Color3.fromRGB(0, 45, 60) },
+    }
 
-local dragging, dragInput, dragStart, startPos
-header.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true dragStart = input.Position startPos = mainFrame.Position
-        input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then dragging = false end
-        end)
-    end
-end)
-header.InputChanged:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
-end)
-UserInputService.InputChanged:Connect(function(input)
-    if input == dragInput and dragging then
-        local delta = input.Position - dragStart
-        mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-    end
-end)
+    local ORDER = { "Vampire", "Sakura", "Cyber" }
+    local current = M.Config.theme
+    if not Themes[current] then current = "Vampire" end
+    M.Config.theme = current
 
--- MINIMIZAR CORRIGIDO
-local minimizado = false
-minBtn.MouseButton1Click:Connect(function()
-    minimizado = not minimizado
-    if minimizado then
-        -- Encolhe o painel para 35 de altura e esconde o conteúdo
-        TweenService:Create(mainFrame, TweenInfo.new(0.2), {Size = UDim2.new(0, 260, 0, 35)}):Play()
-        content.Visible = false
-        minBtn.Text = "+"
-    else
-        -- Volta ao tamanho normal
-        TweenService:Create(mainFrame, TweenInfo.new(0.2), {Size = UDim2.new(0, 260, 0, 350)}):Play()
-        content.Visible = true
-        minBtn.Text = "–"
-    end
-end)
+    M.Themes = Themes
+    M.ThemeOrder = ORDER
+    M.Theme = Themes[current]
 
-RunService.Stepped:Connect(function()
-    if noclipOn then
-        local char = LocalPlayer.Character
+    function M.paint(inst, prop, role) table.insert(M.painters, { inst = inst, prop = prop, role = role }) end
+    function M.onTheme(fn) table.insert(M.themeListeners, fn) end
+
+    function M.setTheme(name)
+        local t = Themes[name]
+        if not t then return end
+        current = name
+        M.Theme = t
+        M.Config.theme = name
+        M.saveConfig()
+        for _, entry in ipairs(M.painters) do
+            if entry.inst and entry.inst.Parent then
+                pcall(function() entry.inst[entry.prop] = t[entry.role] end)
+            end
+        end
+        for _, fn in ipairs(M.themeListeners) do pcall(fn, t) end
+    end
+end
+
+-- TRADUÇÃO PT-BR
+do
+    local PACKS = {
+        pt = {
+            logo = "VAMPIRE MURDER",
+            tagline = "v1.0 · edição de sangue",
+
+            tab_visual = "Visual", tab_combat = "Combate", tab_hvh = "HVH",
+            tab_farm = "Farm", tab_move = "Movimento", tab_util = "Utilidades",
+            tab_look = "Visual", tab_dev = "DEV",
+
+            sub_visual = "ESP, nomes, armas",
+            sub_combat = "KillAura e modos",
+            sub_hvh = "Hitboxes e ações em massa",
+            sub_farm = "Coleta automática de moedas",
+            sub_move = "Fly, noclip, velocidade",
+            sub_util = "Utilidades, config e jogadores",
+            sub_look = "Temas e idioma",
+            sub_dev = "Equipe do projeto",
+
+            sec_players = "ESP de Jogadores",
+            sec_gun = "ESP da Arma",
+            sec_modes = "Modo KillAura",
+            sec_aura = "Kill Aura",
+            sec_hitbox = "Hitbox (HVH)",
+            sec_actions = "Ações",
+            sec_coins = "Farm de Moedas",
+            sec_move = "Movimento",
+            sec_wm = "Marca d'Água",
+            sec_util = "Utilidades",
+            sec_config = "Configuração",
+            sec_players_list = "Jogadores",
+            sec_themes = "Temas",
+            sec_lang = "Idioma da Interface",
+            sec_dev = "Desenvolvedor",
+            sec_beta = "Beta Testers",
+            sec_about = "Sobre",
+
+            esp_players = "ESP de Jogadores",
+            esp_players_d = "Destaca jogadores pelo cargo",
+            esp_tags = "Nomes",
+            esp_tags_d = "Nome, HP e cargo acima da cabeça",
+            gun_esp = "ESP da Arma",
+            gun_esp_d = "Destaca armas caídas",
+            tp_gun = "TP para Arma e Voltar",
+            auto_grab = "Pegar Arma Auto",
+            auto_grab_d = "TP automático para a arma",
+            killaura = "KILL AURA",
+            killaura_d = "Xerife — mira, Murderer — voo + golpe",
+            kill_cd = "Cooldown (seg)",
+            aim_smooth = "Suavidade da Mira",
+            fly_speed = "Velocidade de Voo",
+            hitbox_size = "Tamanho da Hitbox (1-20x)",
+            remove_hb = "Remover Hitboxes",
+            diagnostic = "DIAGNÓSTICO (F9)",
+            autofarm = "Farm Automático de Moedas",
+            autofarm_d = "Limite de tentativas no slider abaixo",
+            attempts = "Tentativas por Moeda",
+            reset_coins = "Resetar Memória de Moedas",
+            farm_info = "TENTATIVAS POR MOEDA: %d.\nSe após a última tentativa a moeda ainda existir,\nela é marcada como ruim. Reset no botão acima.",
+            fly = "Fly (WASD)",
+            fly_d = "Voo pela câmera, Space / Ctrl",
+            noclip = "Noclip",
+            noclip_d = "Atravessar paredes",
+            walkspeed = "Velocidade de Caminhada",
+            walkspeed_d = "Sua própria velocidade",
+            speed_value = "Valor da Velocidade",
+            watermark = "Marca d'Água",
+            watermark_d = "FPS, ping e modo",
+            wm_reset = "Resetar posição da marca d'água",
+            fullbright = "Claridade Total",
+            fullbright_d = "Iluminação forte",
+            refresh_roles = "Atualizar Cargos",
+            fix_col = "Consertar Colisões",
+            save_cfg = "Salvar Configuração",
+            reset_cfg = "Resetar Configurações",
+            uninject = "UNINJECT (salvar config)",
+            uninject_clear = "UNINJECT + limpar config",
+            mode_legit = "LEGIT",
+            mode_medium = "MÉDIO",
+            mode_hvh = "HVH",
+            mode_desc = "legit — honesto · médio — equilíbrio · hvh — hardcore",
+            theme_pick = "Clique no card para aplicar",
+            lang_hint = "Idioma aplica na hora",
+            apply = "Aplicar",
+            about_text = "3 modos KillAura · Farm de Moedas · ESP · KillAura\nPainel Admin (O) · Temas e Idiomas\nFeito para a comunidade",
+            copy_hint = "Clique no card para copiar o nick",
+            role_lead = "Desenvolvedor Líder",
+            role_beta = "Beta Tester",
+            press_key = "Pressione uma tecla...",
+            bind_cancel = "ESC — cancelar · Backspace — limpar",
+            yes = "sim", no = "não", on = "ligado", off = "desligado",
+            loaded = "VAMPIRE MURDER v1.0 · carregado",
+            theme_toast = "Tema: %s",
+            lang_toast = "Idioma: Português",
+            roles_updated = "Cargos atualizados",
+            cfg_saved = "Configuração salva",
+            cfg_reset = "Configurações resetadas",
+            wm_reset_toast = "Marca d'água resetada",
+            coins_reset = "Memória de moedas resetada",
+            hb_removed = "Hitboxes removidas",
+            no_weapon = "KillAura ON · sem arma",
+            diag_msg = "Impresso no console (F9)",
+            cols_fixed = "Colisões restauradas",
+            sec_aim = "KILLAURA · XERIFE",
+            sec_melee = "KILLAURA · MURDERER",
+            aim_camera = "Aimbot de Câmera",
+            aim_camera_d = "Gira a câmera suavemente para o alvo",
+            aim_shoot = "Tiro Auto · Câmera",
+            aim_shoot_d = "Atira quando a câmera está no alvo",
+            cross_enable = "Aimbot de Mira",
+            cross_enable_d = "Move a mira (cursor), não a câmera",
+            cross_shoot = "Tiro Auto · Mira",
+            cross_shoot_d = "Atira quando a mira está no alvo",
+            cross_tol = "Tolerância da mira (px)",
+            no_mousemove = "mousemoverel não é suportado — a mira não pode mover",
+            aim_only = "Só Murderer",
+            aim_only_d = "Atirar apenas no assassino",
+            aim_wall = "Checar Parede",
+            aim_wall_d = "Não atirar através de paredes",
+            aim_fov = "FOV (graus)",
+            aim_cd = "Cooldown do tiro",
+            aim_pred = "Predição (seg)",
+            melee_enable = "Aura de Murderer",
+            melee_enable_d = "Legit: mira + hitbox, sem TP/voo",
+            melee_aim = "Mira do cursor",
+            melee_aim_d = "Move o cursor no alvo",
+            melee_range = "Alcance (distância da facada)",
+            melee_cd = "Delay da facada",
+            melee_tp = "Teletransporte",
+            melee_tp_d = "Voar até o alvo",
+            no_gun = "KillAura · sem arma",
+            mode_toast = "KillAura · %s",
+        },
+    }
+
+    local listeners = {}
+    local current = M.Config.language
+    if current ~= "pt" then current = "pt" end
+    M.Config.language = current
+
+    function M.t(key, ...)
+        local pack = PACKS[current] or PACKS.pt
+        local value = pack[key]
+        if value == nil then value = PACKS.pt[key] or tostring(key) end
+        if select("#", ...) > 0 then
+            local ok, formatted = pcall(string.format, value, ...)
+            if ok then return formatted end
+        end
+        return value
+    end
+
+    function M.getLang() return current end
+    function M.onLang(fn) table.insert(listeners, fn) end
+    function M.setLang(code)
+        if code ~= "pt" and code ~= "en" then return end
+        if code == current then return end
+        current = code
+        M.Config.language = code
+        M.saveConfig()
+        for _, fn in ipairs(listeners) do pcall(fn, code) end
+    end
+end
+
+-- CHAVES DE CARGO
+local SHERIFF_KEYS = { "gun", "revolver", "pistol", "firearm" }
+local MURDERER_KEYS = { "knife", "bat", "axe", "chainsaw", "sword", "cleaver", "machete",
+    "scythe", "pickaxe", "wrench", "crowbar", "screwdriver", "hammer", "sabre", "spiked", "dagger" }
+
+local function containsAny(str, list)
+    local lower = string.lower(str)
+    for _, key in ipairs(list) do
+        if string.find(lower, key, 1, true) then return true end
+    end
+    return false
+end
+
+-- CARGOS
+do
+    local cache = {}
+    local lastFetch = 0
+
+    M.roleCache = cache
+    M.ROLE_COLORS = {
+        Murderer = Color3.fromRGB(255, 80, 100),
+        Sheriff = Color3.fromRGB(80, 155, 255),
+        Innocent = Color3.fromRGB(255, 255, 255),
+    }
+
+    function M.getRole(plr)
+        local cached = cache[plr]
+        if cached and tick() - lastFetch < 2 then return cached end
+        local role = "Innocent"
+        local char = plr.Character
         if char then
-            for _, v in pairs(char:GetDescendants()) do
-                if v:IsA("BasePart") and v.CanCollide then v.CanCollide = false end
-            end
-        end
-    end
-end)
-
--- FLY ESTÁVEL
-RunService.Stepped:Connect(function()
-    if flyOn then
-        local char = LocalPlayer.Character
-        if char and char:FindFirstChild("HumanoidRootPart") then
-            if not char.HumanoidRootPart:FindFirstChild("VampireFly") then
-                local bv = Instance.new("BodyVelocity")
-                bv.Name = "VampireFly"
-                bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-                bv.Velocity = Vector3.new(0, 0, 0)
-                bv.Parent = char.HumanoidRootPart
-            end
-            
-            local hrp = char.HumanoidRootPart
-            local moveDir = Vector3.zero
-            local camera = workspace.CurrentCamera
-            
-            local joy = LocalPlayer.PlayerGui:FindFirstChild("TouchGui")
-            if joy then
-                local thumb = joy:FindFirstChild("TouchControlFrame") and joy.TouchControlFrame:FindFirstChild("Thumbstick")
-                if thumb then
-                    local x = thumb.Position.X.Scale * 2 - 1
-                    local y = -(thumb.Position.Y.Scale * 2 - 1)
-                    moveDir = Vector3.new(x, 0, y)
-                end
-            else
-                if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + camera.CFrame.LookVector end
-                if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - camera.CFrame.LookVector end
-                if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - camera.CFrame.RightVector end
-                if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + camera.CFrame.RightVector end
-                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
-                if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir - Vector3.new(0, 1, 0) end
-            end
-            
-            if moveDir.Magnitude > 0 then
-                hrp.Velocity = moveDir.Unit * 50
-            else
-                hrp.Velocity = Vector3.new(0, 0, 0)
-            end
-        end
-    else
-        local char = LocalPlayer.Character
-        if char and char:FindFirstChild("HumanoidRootPart") then
-            local bv = char.HumanoidRootPart:FindFirstChild("VampireFly")
-            if bv then bv:Destroy() end
-        end
-    end
-end)
-
-local function getCargo(plr)
-    if not plr.Character then return "Inocente" end
-    local temMurder, temXerife = false, false
-    local function checarObj(obj)
-        if not obj then return end
-        local name = obj.Name:lower()
-        if obj:IsA("Tool") then
-            if name:find("knife") or name:find("murder") or name:find("faca") then temMurder = true end
-            if name:find("gun") or name:find("sheriff") or name:find("xerife") then temXerife = true end
-        end
-    end
-    for _, obj in pairs(plr.Character:GetChildren()) do checarObj(obj) end
-    local bp = plr:FindFirstChild("Backpack")
-    if bp then for _, obj in pairs(bp:GetChildren()) do checarObj(obj) end end
-    if getnilinstances then
-        for _, obj in pairs(getnilinstances()) do
-            pcall(function()
-                if obj:IsA("Tool") and (obj.Parent == plr or (obj.Parent and obj.Parent.Parent == plr)) then checarObj(obj) end
-            end)
-        end
-    end
-    if temMurder then return "Murder" end
-    if temXerife then return "Xerife" end
-    return "Inocente"
-end
-
--- BONECO GIGANTE
-RunService.Stepped:Connect(function()
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character then
-            local hum = p.Character:FindFirstChildOfClass("Humanoid")
-            local hrp = p.Character:FindFirstChild("HumanoidRootPart")
-            local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso")
-            local head = p.Character:FindFirstChild("Head")
-            
-            if hum and hrp then
-                if hitboxOn then
-                    pcall(function() hum:ScaleTo(3) end)
-                    hrp.Size = Vector3.new(12, 12, 12) hrp.Transparency = 0.5 hrp.CanCollide = false
-                    if torso then torso.Size = Vector3.new(10, 10, 10) torso.Transparency = 0.5 end
-                    if head then head.Size = Vector3.new(6, 6, 6) end
-                else
-                    pcall(function() hum:ScaleTo(1) end)
-                    if hrp.Size == Vector3.new(12, 12, 12) then hrp.Size = Vector3.new(2, 2, 1) hrp.Transparency = 1 end
-                    if torso and torso.Size == Vector3.new(10, 10, 10) then torso.Size = Vector3.new(2, 2, 1) torso.Transparency = 0 end
-                    if head and head.Size == Vector3.new(6, 6, 6) then head.Size = Vector3.new(1, 1, 1) end
+            for _, obj in pairs(char:GetChildren()) do
+                if obj:IsA("Tool") then
+                    if containsAny(obj.Name, SHERIFF_KEYS) then role = "Sheriff" break end
+                    if containsAny(obj.Name, MURDERER_KEYS) then role = "Murderer" break end
                 end
             end
         end
-    end
-end)
-
--- AIMBOT
-local function updateAim()
-    if not aimOn then return end
-    local alvo, menorDist = nil, 140
-    local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character then
-            local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("Head")
-            local hum = p.Character:FindFirstChildOfClass("Humanoid")
-            if torso and hum and hum.Health > 0 then
-                local telaPos, naTela = Camera:WorldToViewportPoint(torso.Position)
-                if naTela then
-                    local dist = (Vector2.new(telaPos.X, telaPos.Y) - centro).Magnitude
-                    if dist < menorDist then menorDist = dist alvo = torso end
-                end
-            end
-        end
-    end
-    if alvo then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.35) end
-end
-
--- AUTO KILL
-task.spawn(function()
-    while task.wait(0.1) do
-        if autoKillOn then
-            local meuCargo = getCargo(LocalPlayer)
-            local char = LocalPlayer.Character
-            if char and char:FindFirstChild("HumanoidRootPart") then
-                if meuCargo == "Murder" then
-                    for _, p in ipairs(Players:GetPlayers()) do
-                        if p ~= LocalPlayer and p.Character then
-                            local hrpAlvo = p.Character:FindFirstChild("HumanoidRootPart")
-                            if hrpAlvo then
-                                local dist = (char.HumanoidRootPart.Position - hrpAlvo.Position).Magnitude
-                                if dist < 15 then
-                                    VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-                                    task.wait(0.1)
-                                    VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-                                end
-                            end
-                        end
-                    end
-                elseif meuCargo == "Xerife" then
-                    for _, p in ipairs(Players:GetPlayers()) do
-                        if p ~= LocalPlayer and p.Character and getCargo(p) == "Murder" then
-                            local hrpMurder = p.Character:FindFirstChild("HumanoidRootPart")
-                            if hrpMurder then
-                                Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, hrpMurder.Position), 0.8)
-                                VirtualUser:Button1Down(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-                                task.wait(0.1)
-                                VirtualUser:Button1Up(Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2))
-                            end
-                        end
+        if role == "Innocent" then
+            local bp = plr:FindFirstChild("Backpack")
+            if bp then
+                for _, obj in pairs(bp:GetChildren()) do
+                    if obj:IsA("Tool") then
+                        if containsAny(obj.Name, SHERIFF_KEYS) then role = "Sheriff" break end
+                        if containsAny(obj.Name, MURDERER_KEYS) then role = "Murderer" break end
                     end
                 end
             end
         end
-    end
-end)
-
--- TP ZONASAFE
-task.spawn(function()
-    while task.wait(0.1) do
-        if zonaSafeOn then
-            local char = LocalPlayer.Character
-            if char and char:FindFirstChild("HumanoidRootPart") then
-                local moedaAchada = nil
-                for _, v in pairs(workspace:GetDescendants()) do
-                    if v:IsA("BasePart") or v:IsA("MeshPart") then
-                        local n = v.Name:lower()
-                        if n:find("coin") or n:find("moeda") or n:find("cash") or n:find("money") or n == "part" then
-                            if v.Size.Magnitude < 5 then
-                                moedaAchada = v
-                                break
-                            end
-                        end
-                    end
-                end
-                if moedaAchada then char:PivotTo(CFrame.new(moedaAchada.Position + Vector3.new(0, 3, 0))) end
-            end
-        end
-    end
-end)
-
--- TP GUN
-task.spawn(function()
-    while task.wait(0.5) do
-        if tpGunOn then
-            local char = LocalPlayer.Character
-            if char and char:FindFirstChild("HumanoidRootPart") then
-                local gunAchada = nil
-                if getnilinstances then
-                    for _, v in pairs(getnilinstances()) do
-                        pcall(function()
-                            if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("xerife") or v.Name:lower():find("pistol")) then
-                                if v.Parent == workspace then gunAchada = v end
-                            end
-                        end)
-                        if gunAchada then break end
-                    end
-                end
-                if not gunAchada then
-                    for _, v in pairs(workspace:GetDescendants()) do
-                        if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name:lower():find("xerife")) then
-                            gunAchada = v
-                            break
-                        end
-                    end
-                end
-                if gunAchada then
-                    local pos = nil
-                    if gunAchada:FindFirstChild("Handle") then pos = gunAchada.Handle.Position
-                    elseif gunAchada:IsA("BasePart") then pos = gunAchada.Position end
-                    if pos then
-                        char:PivotTo(CFrame.new(pos + Vector3.new(0, 2, 0)))
-                        task.wait(0.2)
-                        gunAchada.Parent = LocalPlayer.Backpack
-                    end
-                end
-            end
-        end
-    end
-end)
-
--- TP ALL
-task.spawn(function()
-    while task.wait(0.4) do
-        if tpAllOn then
-            local char = LocalPlayer.Character
-            if char and char:FindFirstChild("HumanoidRootPart") then
-                local meuCargo = getCargo(LocalPlayer)
-                if meuCargo == "Murder" then
-                    local alvoMaisProximo = nil
-                    local menorDist = 9999
-                    for _, p in ipairs(Players:GetPlayers()) do
-                        if p ~= LocalPlayer and p.Character and getCargo(p) ~= "Murder" then
-                            local hrpAlvo = p.Character:FindFirstChild("HumanoidRootPart")
-                            local humAlvo = p.Character:FindFirstChildOfClass("Humanoid")
-                            if hrpAlvo and humAlvo and humAlvo.Health > 0 then
-                                local dist = (char.HumanoidRootPart.Position - hrpAlvo.Position).Magnitude
-                                if dist < menorDist then menorDist = dist alvoMaisProximo = hrpAlvo end
-                            end
-                        end
-                    end
-                    if alvoMaisProximo then char:PivotTo(alvoMaisProximo.CFrame * CFrame.new(0, 0, 3)) end
-                end
-            end
-        end
-    end
-end)
-
--- TP XERIFE
-task.spawn(function()
-    while task.wait(0.4) do
-        if tpXerifeOn then
-            local char = LocalPlayer.Character
-            if char and char:FindFirstChild("HumanoidRootPart") then
-                local meuCargo = getCargo(LocalPlayer)
-                if meuCargo == "Xerife" then
-                    for _, p in ipairs(Players:GetPlayers()) do
-                        if p ~= LocalPlayer and p.Character and getCargo(p) == "Murder" then
-                            local hrpMurder = p.Character:FindFirstChild("HumanoidRootPart")
-                            if hrpMurder then
-                                char:PivotTo(hrpMurder.CFrame * CFrame.new(0, 0, 3))
-                                break
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-end)
-
--- ESP
-local function updateESP()
-    if not espOn then return end
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character then
-            local head = p.Character:FindFirstChild("Head")
-            if head then
-                local bb = head:FindFirstChild("VampireBB")
-                if not bb then
-                    bb = Instance.new("BillboardGui")
-                    bb.Name = "VampireBB" bb.Size = UDim2.new(0, 150, 0, 50) bb.StudsOffset = Vector3.new(0, 2.5, 0) bb.AlwaysOnTop = true bb.Parent = head
-                    local txt = Instance.new("TextLabel", bb)
-                    txt.Size = UDim2.new(1, 0, 1, 0) txt.BackgroundTransparency = 1 txt.Font = Enum.Font.GothamBold txt.TextSize = 14 txt.TextStrokeTransparency = 0.5
-                end
-                local txt = bb:FindFirstChildOfClass("TextLabel")
-                local cargo = getCargo(p)
-                if txt then
-                    if cargo == "Murder" then txt.Text = "MURDER" txt.TextColor3 = C_Sangue 
-                    elseif cargo == "Xerife" then txt.Text = "XERIFE" txt.TextColor3 = C_Roxo 
-                    else txt.Text = "INOCENTE" txt.TextColor3 = C_Texto end
-                end
-            end
-        end
+        cache[plr] = role
+        lastFetch = tick()
+        return role
     end
 end
-
-RunService.RenderStepped:Connect(updateAim)
-task.spawn(function()
-    while task.wait(0.5) do updateESP() end
-end)

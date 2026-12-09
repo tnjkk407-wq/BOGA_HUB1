@@ -1,10 +1,11 @@
 -- mm2_multitool.lua
 -- Painel unificado para MM2 via Delta:
---   1) Coin Farm (Workspace.<Mapa>.CoinContainer.Coin_Server)
---   2) ESP de Papeis (Murderer / Sheriff / Innocent via Knife e Gun)
---   3) Auto Kill / Kill All (quando equipado com Knife)
---   4) Auto Grab Gun (vai ate a arma dropada assim que aparecer no workspace)
---   5) Silent Aim Sheriff (mira no Murderer ao atirar; depende do fluxo da Gun na build atual)
+--   1) Coins (Workspace.<Mapa>.CoinContainer.Coin_Server)
+--   2) ESP Papeis (Murderer / Sheriff / Innocent via Knife e Gun)
+--   3) Auto Kill (quando equipado com Knife)
+--   4) Grab Gun (vai ate a arma dropada assim que aparecer no workspace)
+--   5) Anti-AFK (previne desconexao por inatividade durante o farm)
+--   6) Silent Aim (Camera) (alinhamento de camera sem __namecall hook para evitar crash)
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -18,14 +19,15 @@ local Config = {
     EspEnabled = false,
     AutoKillEnabled = false,
     AutoGrabGunEnabled = false,
-    SilentAimEnabled = false,
+    AntiAfkEnabled = false,
+    CameraAimEnabled = false, -- desligado por padrao; sem hook __namecall para evitar crash
 
     MoveSpeed = 32,
     ArriveDistance = 4.2,
     MaxTargetDistance = 700,
-    SilentAimMaxFov = 360,     -- 360 = ignora limite de angulo na tela e pega o Murderer valido
     TouchCooldown = 0.08,
     KillStepDelay = 0.22,
+    AntiAfkPulseInterval = 45,
 }
 
 if getgenv then
@@ -33,20 +35,22 @@ if getgenv then
     if getgenv().MM2Esp == nil then getgenv().MM2Esp = Config.EspEnabled else Config.EspEnabled = (getgenv().MM2Esp == true) end
     if getgenv().MM2AutoKill == nil then getgenv().MM2AutoKill = Config.AutoKillEnabled else Config.AutoKillEnabled = (getgenv().MM2AutoKill == true) end
     if getgenv().MM2AutoGrabGun == nil then getgenv().MM2AutoGrabGun = Config.AutoGrabGunEnabled else Config.AutoGrabGunEnabled = (getgenv().MM2AutoGrabGun == true) end
-    if getgenv().MM2SilentAim == nil then getgenv().MM2SilentAim = Config.SilentAimEnabled else Config.SilentAimEnabled = (getgenv().MM2SilentAim == true) end
+    if getgenv().MM2AntiAfk == nil then getgenv().MM2AntiAfk = Config.AntiAfkEnabled else Config.AntiAfkEnabled = (getgenv().MM2AntiAfk == true) end
+    if getgenv().MM2SilentAim == nil then getgenv().MM2SilentAim = Config.CameraAimEnabled else Config.CameraAimEnabled = (getgenv().MM2SilentAim == true) end
 end
 
 local activeTween: Tween? = nil
 local loopStarted = false
-local namecallHookInstalled = false
+local idledConn: RBXScriptConnection? = nil
+local lastAfkPulse = 0
 
 local statusLabel: TextLabel? = nil
 local coinBtn: TextButton? = nil
 local espBtn: TextButton? = nil
 local killBtn: TextButton? = nil
 local gunBtn: TextButton? = nil
+local afkBtn: TextButton? = nil
 local silentBtn: TextButton? = nil
-local speedLabel: TextLabel? = nil
 
 local espHighlights: { [Player]: Highlight } = {}
 local espConnections: { RBXScriptConnection } = {}
@@ -65,18 +69,21 @@ local function styleToggle(btn: TextButton?, active: boolean, activeText: string
     end
 end
 
-local function syncButtons()
+local function syncGlobalsAndButtons()
     styleToggle(coinBtn, Config.CoinFarmEnabled, "Coins: ON", "Coins: OFF")
     styleToggle(espBtn, Config.EspEnabled, "ESP Papeis: ON", "ESP Papeis: OFF")
     styleToggle(killBtn, Config.AutoKillEnabled, "Auto Kill: ON", "Auto Kill: OFF")
     styleToggle(gunBtn, Config.AutoGrabGunEnabled, "Grab Gun: ON", "Grab Gun: OFF")
-    styleToggle(silentBtn, Config.SilentAimEnabled, "Silent Aim: ON", "Silent Aim: OFF")
+    styleToggle(afkBtn, Config.AntiAfkEnabled, "Anti-AFK: ON", "Anti-AFK: OFF")
+    styleToggle(silentBtn, Config.CameraAimEnabled, "Aim Cam: ON", "Aim Cam: OFF")
+
     if getgenv then
         getgenv().MM2CoinFarm = Config.CoinFarmEnabled
         getgenv().MM2Esp = Config.EspEnabled
         getgenv().MM2AutoKill = Config.AutoKillEnabled
         getgenv().MM2AutoGrabGun = Config.AutoGrabGunEnabled
-        getgenv().MM2SilentAim = Config.SilentAimEnabled
+        getgenv().MM2AntiAfk = Config.AntiAfkEnabled
+        getgenv().MM2SilentAim = Config.CameraAimEnabled
     end
 end
 
@@ -162,6 +169,52 @@ local function getRoleColor(role: string): Color3
     return Color3.fromRGB(60, 200, 110)
 end
 
+-- === ANTI-AFK ===
+local function pulseAntiAfk()
+    if not Config.AntiAfkEnabled then
+        return
+    end
+    lastAfkPulse = os.clock()
+
+    local cam = workspace.CurrentCamera
+    if cam and cam.Parent then
+        pcall(function()
+            local cur = cam.CFrame
+            cam.CFrame = cur * CFrame.Angles(0, math.rad(0.05), 0)
+            RunService.Heartbeat:Wait()
+            cam.CFrame = cur
+        end)
+    end
+
+    if type(VirtualUser) == "table" and type(VirtualUser.CaptureController) == "function" and type(VirtualUser.ClickButton2) == "function" then
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new(0, 0), workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.new())
+        end)
+    end
+end
+
+local function setAntiAfkEnabled(state: boolean)
+    Config.AntiAfkEnabled = state
+    syncGlobalsAndButtons()
+
+    if idledConn then
+        pcall(function()
+            idledConn:Disconnect()
+        end)
+        idledConn = nil
+    end
+
+    if state then
+        idledConn = LocalPlayer.Idled:Connect(function()
+            if Config.AntiAfkEnabled then
+                pulseAntiAfk()
+            end
+        end)
+        pulseAntiAfk()
+    end
+end
+
 -- === ESP DE PAPEIS ===
 local function clearEsp()
     for _, conn in ipairs(espConnections) do
@@ -236,7 +289,7 @@ end
 
 local function setEspEnabled(state: boolean)
     Config.EspEnabled = state
-    syncButtons()
+    syncGlobalsAndButtons()
     clearEsp()
     if state then
         for _, plr in ipairs(Players:GetPlayers()) do
@@ -260,7 +313,7 @@ local function setEspEnabled(state: boolean)
     end
 end
 
--- === SILENT AIM (SHERIFF -> MURDERER) ===
+-- === ALINHAMENTO DE CAMERA PARA SHERIFF (SEM __namecall HOOK) ===
 local function getMurdererAimPart(): BasePart?
     local bestPart: BasePart? = nil
     local bestDist = math.huge
@@ -287,87 +340,35 @@ local function getMurdererAimPart(): BasePart?
     return bestPart
 end
 
-local function sanitizeArgForTarget(arg: any, targetPos: Vector3, originPos: Vector3?): any
-    local t = typeof(arg)
-    if t == "Vector3" then
-        if originPos and (arg - originPos).Magnitude > 2.0 then
-            return targetPos
-        end
-        return arg
-    elseif t == "CFrame" then
-        if originPos and (arg.Position - originPos).Magnitude > 2.0 then
-            return CFrame.lookAt(arg.Position, targetPos)
-        end
-        return arg
+local function localHasGunEquipped(): boolean
+    local char = LocalPlayer.Character
+    if not char then
+        return false
     end
-    return arg
+    for _, item in ipairs(char:GetChildren()) do
+        if item:IsA("Tool") then
+            local n = string.lower(item.Name)
+            if string.find(n, "gun", 1, true) or string.find(n, "revolver", 1, true) or string.find(n, "pistol", 1, true) then
+                return true
+            end
+        end
+    end
+    return false
 end
 
-local function installNamecallHook()
-    if namecallHookInstalled then
+local function stepCameraAim()
+    if not Config.CameraAimEnabled then
         return
     end
-    if type(hookmetamethod) ~= "function" or type(getnamecallmethod) ~= "function" then
+    if not localHasGunEquipped() then
         return
     end
-
-    local ok = pcall(function()
-        local oldNamecall: any = nil
-        oldNamecall = hookmetamethod(game, "__namecall", function(self: any, ...: any)
-            if Config.SilentAimEnabled and not checkcaller() then
-                local method = getnamecallmethod()
-                local targetPart = getMurdererAimPart()
-                if targetPart and targetPart.Parent then
-                    local targetPos = targetPart.Position
-                    local _, myRoot = getCharacterParts(LocalPlayer)
-                    local originPos = myRoot and myRoot.Position or nil
-
-                    if method == "Raycast" and self == workspace then
-                        local args = { ... }
-                        if #args >= 2 and typeof(args[1]) == "Vector3" and typeof(args[2]) == "Vector3" then
-                            local rayOrigin: Vector3 = args[1]
-                            local rayDir: Vector3 = args[2]
-                            local desiredDir = (targetPos - rayOrigin)
-                            if desiredDir.Magnitude > 0.001 then
-                                args[2] = desiredDir.Unit * math.max(rayDir.Magnitude, desiredDir.Magnitude)
-                                return oldNamecall(self, table.unpack(args))
-                            end
-                        end
-                    elseif method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" or method == "FindPartOnRayWithWhitelist" then
-                        local args = { ... }
-                        if #args >= 1 and typeof(args[1]) == "Ray" then
-                            local r: Ray = args[1]
-                            local desiredDir = (targetPos - r.Origin)
-                            if desiredDir.Magnitude > 0.001 then
-                                args[1] = Ray.new(r.Origin, desiredDir.Unit * math.max(r.Direction.Magnitude, desiredDir.Magnitude))
-                                return oldNamecall(self, table.unpack(args))
-                            end
-                        end
-                    elseif (method == "FireServer" or method == "InvokeServer") and typeof(self) == "Instance" then
-                        if self:IsA("RemoteEvent") or self:IsA("RemoteFunction") then
-                            local args = { ... }
-                            local changed = false
-                            for i = 1, #args do
-                                local updated = sanitizeArgForTarget(args[i], targetPos, originPos)
-                                if updated ~= args[i] then
-                                    args[i] = updated
-                                    changed = true
-                                end
-                            end
-                            if changed then
-                                return oldNamecall(self, table.unpack(args))
-                            end
-                        end
-                    end
-                end
-            end
-            return oldNamecall(self, ...)
+    local targetPart = getMurdererAimPart()
+    local cam = workspace.CurrentCamera
+    if targetPart and targetPart.Parent and cam and cam.Parent and isValidPos(targetPart.Position) then
+        pcall(function()
+            cam.CFrame = CFrame.lookAt(cam.CFrame.Position, targetPart.Position)
         end)
-        namecallHookInstalled = true
-    end)
-
-    if not ok then
-        namecallHookInstalled = false
     end
 end
 
@@ -681,8 +682,8 @@ local function createPanel()
 
     local frame = Instance.new("Frame")
     frame.Name = "MainFrame"
-    frame.Size = UDim2.new(0, 276, 0, 268)
-    frame.Position = UDim2.new(0.5, -138, 0.18, 0)
+    frame.Size = UDim2.new(0, 276, 0, 298)
+    frame.Position = UDim2.new(0.5, -138, 0.16, 0)
     frame.BackgroundColor3 = Color3.fromRGB(22, 24, 28)
     frame.BorderSizePixel = 0
     frame.Active = true
@@ -745,11 +746,12 @@ local function createPanel()
     local bEsp = makeBtn("EspBtn", 70, "ESP Papeis: OFF")
     local bKill = makeBtn("KillBtn", 102, "Auto Kill: OFF")
     local bGun = makeBtn("GunBtn", 134, "Grab Gun: OFF")
-    local bSilent = makeBtn("SilentBtn", 166, "Silent Aim: OFF")
+    local bAfk = makeBtn("AfkBtn", 166, "Anti-AFK: OFF")
+    local bSilent = makeBtn("SilentBtn", 198, "Aim Cam: OFF")
 
     local spdDown = Instance.new("TextButton")
     spdDown.Size = UDim2.new(0, 32, 0, 24)
-    spdDown.Position = UDim2.new(0, 10, 0, 200)
+    spdDown.Position = UDim2.new(0, 10, 0, 232)
     spdDown.BackgroundColor3 = Color3.fromRGB(55, 60, 70)
     spdDown.Text = "-"
     spdDown.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -759,7 +761,7 @@ local function createPanel()
 
     local spdUp = Instance.new("TextButton")
     spdUp.Size = UDim2.new(0, 32, 0, 24)
-    spdUp.Position = UDim2.new(1, -42, 0, 200)
+    spdUp.Position = UDim2.new(1, -42, 0, 232)
     spdUp.BackgroundColor3 = Color3.fromRGB(55, 60, 70)
     spdUp.Text = "+"
     spdUp.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -769,7 +771,7 @@ local function createPanel()
 
     local spdLbl = Instance.new("TextLabel")
     spdLbl.Size = UDim2.new(1, -92, 0, 24)
-    spdLbl.Position = UDim2.new(0, 46, 0, 200)
+    spdLbl.Position = UDim2.new(0, 46, 0, 232)
     spdLbl.BackgroundTransparency = 1
     spdLbl.Text = "Velocidade: " .. tostring(Config.MoveSpeed)
     spdLbl.TextColor3 = Color3.fromRGB(215, 225, 235)
@@ -779,9 +781,9 @@ local function createPanel()
 
     local stLbl = Instance.new("TextLabel")
     stLbl.Size = UDim2.new(1, -20, 0, 28)
-    stLbl.Position = UDim2.new(0, 10, 0, 230)
+    stLbl.Position = UDim2.new(0, 10, 0, 262)
     stLbl.BackgroundTransparency = 1
-    stLbl.Text = "Status: pronto"
+    stLbl.Text = "Status: pronto (sem __namecall hook)"
     stLbl.TextColor3 = Color3.fromRGB(165, 175, 190)
     stLbl.TextSize = 11
     stLbl.Font = Enum.Font.Gotham
@@ -791,7 +793,7 @@ local function createPanel()
 
     bCoin.MouseButton1Click:Connect(function()
         Config.CoinFarmEnabled = not Config.CoinFarmEnabled
-        syncButtons()
+        syncGlobalsAndButtons()
         if not Config.CoinFarmEnabled then cancelActiveTween() end
     end)
 
@@ -801,22 +803,24 @@ local function createPanel()
 
     bKill.MouseButton1Click:Connect(function()
         Config.AutoKillEnabled = not Config.AutoKillEnabled
-        syncButtons()
+        syncGlobalsAndButtons()
         if not Config.AutoKillEnabled then cancelActiveTween() end
     end)
 
     bGun.MouseButton1Click:Connect(function()
         Config.AutoGrabGunEnabled = not Config.AutoGrabGunEnabled
-        syncButtons()
+        syncGlobalsAndButtons()
+    end)
+
+    bAfk.MouseButton1Click:Connect(function()
+        setAntiAfkEnabled(not Config.AntiAfkEnabled)
     end)
 
     bSilent.MouseButton1Click:Connect(function()
-        Config.SilentAimEnabled = not Config.SilentAimEnabled
-        if Config.SilentAimEnabled then
-            installNamecallHook()
-        end
-        syncButtons()
+        Config.CameraAimEnabled = not Config.CameraAimEnabled
+        syncGlobalsAndButtons()
     end)
+
     spdDown.MouseButton1Click:Connect(function()
         Config.MoveSpeed = math.max(12, Config.MoveSpeed - 4)
         spdLbl.Text = "Velocidade: " .. tostring(Config.MoveSpeed)
@@ -831,7 +835,8 @@ local function createPanel()
         Config.CoinFarmEnabled = false
         Config.AutoKillEnabled = false
         Config.AutoGrabGunEnabled = false
-        Config.SilentAimEnabled = false
+        Config.CameraAimEnabled = false
+        setAntiAfkEnabled(false)
         setEspEnabled(false)
         cancelActiveTween()
         gui:Destroy()
@@ -847,12 +852,13 @@ local function createPanel()
     espBtn = bEsp
     killBtn = bKill
     gunBtn = bGun
+    afkBtn = bAfk
     silentBtn = bSilent
-    speedLabel = spdLbl
     statusLabel = stLbl
-    syncButtons()
-    if Config.SilentAimEnabled then
-        installNamecallHook()
+
+    syncGlobalsAndButtons()
+    if Config.AntiAfkEnabled then
+        setAntiAfkEnabled(true)
     end
     if Config.EspEnabled then
         setEspEnabled(true)
@@ -871,6 +877,14 @@ task.spawn(function()
 
     while true do
         local dt = RunService.Heartbeat:Wait()
+
+        if Config.AntiAfkEnabled and (os.clock() - lastAfkPulse) >= Config.AntiAfkPulseInterval then
+            pulseAntiAfk()
+        end
+
+        if Config.CameraAimEnabled then
+            stepCameraAim()
+        end
 
         if Config.EspEnabled then
             espAccum += dt
@@ -944,13 +958,8 @@ task.spawn(function()
             end
         end
 
-        if Config.SilentAimEnabled then
-            local aimTarget = getMurdererAimPart()
-            if aimTarget then
-                setStatus("Silent Aim ativo -> alvo em " .. aimTarget:GetFullName())
-            else
-                setStatus("Silent Aim ativo (sem Murderer detectado)")
-            end
+        if Config.AntiAfkEnabled then
+            setStatus("Anti-AFK ativo em espera")
         elseif not Config.CoinFarmEnabled and not Config.AutoKillEnabled and not Config.AutoGrabGunEnabled then
             setStatus("pronto")
         end

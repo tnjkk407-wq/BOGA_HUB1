@@ -22,6 +22,7 @@ local Config = {
     EspEnabled = false,
     GunDropEspEnabled = false,
     AutoKillEnabled = false,
+    KillAuraEnabled = false,
     AutoGrabGunEnabled = false,
     AvoidMurdererEnabled = false,
     AntiAfkEnabled = false,
@@ -31,6 +32,8 @@ local Config = {
     ArriveDistance = 4.2,
     MaxTargetDistance = 700,
     MurdererSafeRadius = 18,
+    KillAuraRange = 14,
+    KillAuraCooldown = 0.18,
     AutoShotMaxDistance = 120,
     AutoShotCooldown = 0.25,
     TouchCooldown = 0.08,
@@ -38,6 +41,7 @@ local Config = {
     AntiAfkPulseInterval = 45,
     GunScanInterval = 0.65,
 }
+
 
 if getgenv then
     if getgenv().MM2CoinFarm == nil then getgenv().MM2CoinFarm = Config.CoinFarmEnabled else Config.CoinFarmEnabled = (getgenv().MM2CoinFarm == true) end

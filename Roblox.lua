@@ -3,9 +3,12 @@
 --   1) Coins (Workspace.<Mapa>.CoinContainer.Coin_Server)
 --   2) ESP Papeis (Murderer / Sheriff / Innocent via Knife e Gun)
 --   3) Auto Kill (quando equipado com Knife)
---   4) Grab Gun (vai ate a arma dropada assim que aparecer no workspace)
+--   4) Grab Gun (otimizado, sem GetDescendants global a cada frame)
 --   5) Anti-AFK (previne desconexao por inatividade durante o farm)
---   6) Silent Aim (Camera) (alinhamento de camera sem __namecall hook para evitar crash)
+--   6) Aim Cam (alinhamento de camera sem __namecall hook para evitar crash)
+--   7) ESP GunDrop (destaca arma dropada no mapa)
+--   8) Evitar Murderer (pausa o Coin Farm se o Murderer chegar perto)
+--   9) Minimizar painel (- / + no topo) e contador de moedas coletadas
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -21,13 +24,17 @@ local Config = {
     AutoGrabGunEnabled = false,
     AntiAfkEnabled = false,
     CameraAimEnabled = false, -- desligado por padrao; sem hook __namecall para evitar crash
+    GunDropEspEnabled = false,
+    AvoidMurdererEnabled = false,
 
     MoveSpeed = 32,
     ArriveDistance = 4.2,
     MaxTargetDistance = 700,
+    MurdererSafeRadius = 18,
     TouchCooldown = 0.08,
     KillStepDelay = 0.22,
     AntiAfkPulseInterval = 45,
+    GunScanInterval = 0.65,
 }
 
 if getgenv then
@@ -37,12 +44,17 @@ if getgenv then
     if getgenv().MM2AutoGrabGun == nil then getgenv().MM2AutoGrabGun = Config.AutoGrabGunEnabled else Config.AutoGrabGunEnabled = (getgenv().MM2AutoGrabGun == true) end
     if getgenv().MM2AntiAfk == nil then getgenv().MM2AntiAfk = Config.AntiAfkEnabled else Config.AntiAfkEnabled = (getgenv().MM2AntiAfk == true) end
     if getgenv().MM2SilentAim == nil then getgenv().MM2SilentAim = Config.CameraAimEnabled else Config.CameraAimEnabled = (getgenv().MM2SilentAim == true) end
+    if getgenv().MM2GunDropEsp == nil then getgenv().MM2GunDropEsp = Config.GunDropEspEnabled else Config.GunDropEspEnabled = (getgenv().MM2GunDropEsp == true) end
+    if getgenv().MM2AvoidMurderer == nil then getgenv().MM2AvoidMurderer = Config.AvoidMurdererEnabled else Config.AvoidMurdererEnabled = (getgenv().MM2AvoidMurderer == true) end
 end
 
 local activeTween: Tween? = nil
 local loopStarted = false
 local idledConn: RBXScriptConnection? = nil
 local lastAfkPulse = 0
+local lastGunScan = 0
+local collectedCoinsCount = 0
+local isMinimized = false
 
 local statusLabel: TextLabel? = nil
 local coinBtn: TextButton? = nil
@@ -51,14 +63,18 @@ local killBtn: TextButton? = nil
 local gunBtn: TextButton? = nil
 local afkBtn: TextButton? = nil
 local silentBtn: TextButton? = nil
+local gunEspBtn: TextButton? = nil
+local avoidBtn: TextButton? = nil
+local speedLabel: TextLabel? = nil
 
 local espHighlights: { [Player]: Highlight } = {}
 local espConnections: { RBXScriptConnection } = {}
+local gunDropHighlights: { [Instance]: Highlight } = {}
 local queuedGunParts: { BasePart } = {}
 
 local function setStatus(msg: string)
     if statusLabel and statusLabel.Parent then
-        statusLabel.Text = "Status: " .. tostring(msg)
+        statusLabel.Text = string.format("Status [%d]: %s", collectedCoinsCount, tostring(msg))
     end
 end
 
@@ -76,6 +92,8 @@ local function syncGlobalsAndButtons()
     styleToggle(gunBtn, Config.AutoGrabGunEnabled, "Grab Gun: ON", "Grab Gun: OFF")
     styleToggle(afkBtn, Config.AntiAfkEnabled, "Anti-AFK: ON", "Anti-AFK: OFF")
     styleToggle(silentBtn, Config.CameraAimEnabled, "Aim Cam: ON", "Aim Cam: OFF")
+    styleToggle(gunEspBtn, Config.GunDropEspEnabled, "ESP GunDrop: ON", "ESP GunDrop: OFF")
+    styleToggle(avoidBtn, Config.AvoidMurdererEnabled, "Evitar Murder: ON", "Evitar Murder: OFF")
 
     if getgenv then
         getgenv().MM2CoinFarm = Config.CoinFarmEnabled
@@ -84,6 +102,8 @@ local function syncGlobalsAndButtons()
         getgenv().MM2AutoGrabGun = Config.AutoGrabGunEnabled
         getgenv().MM2AntiAfk = Config.AntiAfkEnabled
         getgenv().MM2SilentAim = Config.CameraAimEnabled
+        getgenv().MM2GunDropEsp = Config.GunDropEspEnabled
+        getgenv().MM2AvoidMurderer = Config.AvoidMurdererEnabled
     end
 end
 
@@ -372,6 +392,26 @@ local function stepCameraAim()
     end
 end
 
+-- === EVITAR MURDERER NO COIN FARM ===
+local function isMurdererNear(myPos: Vector3): boolean
+    if not Config.AvoidMurdererEnabled then
+        return false
+    end
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and getPlayerRole(plr) == "Murderer" then
+            local _, mRoot, mHum = getCharacterParts(plr)
+            if mRoot and mHum and mHum.Health > 0 and isValidPos(mRoot.Position) then
+                if (mRoot.Position - myPos).Magnitude <= Config.MurdererSafeRadius then
+                    return true
+                end
+            end
+        end
+    end
+
+    return false
+end
+
 -- === MOVIMENTO E TOQUE ===
 local function moveToPosition(rootPart: BasePart, targetPos: Vector3, allowContinueFn: (() -> boolean)?): boolean
     cancelActiveTween()
@@ -512,34 +552,44 @@ local function findNearestCoin(rootPos: Vector3): (BasePart?, TouchTransmitter?,
     return bestPart, bestTouch, totalCoins
 end
 
--- === AUTO GRAB GUN ===
-local function isDroppedGunCandidate(inst: Instance): BasePart?
+-- === AUTO GRAB GUN (OTIMIZADO SEM VARRER WORKSPACE INTEIRO A TODO CICLO) ===
+local function isPartInsideAnyCharacter(inst: Instance): boolean
+    for _, plr in ipairs(Players:GetPlayers()) do
+        local char = plr.Character
+        if char and inst:IsDescendantOf(char) then
+            return true
+        end
+    end
+    return false
+end
+
+local function resolveGunDropPart(inst: Instance): BasePart?
     if not inst or not inst.Parent then
         return nil
     end
 
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr.Character and inst:IsDescendantOf(plr.Character) then
-            return nil
-        end
+    local nameLower = string.lower(inst.Name)
+    if inst.Name ~= "GunDrop" and not string.find(nameLower, "gundrop", 1, true) then
+        return nil
     end
 
-    local nameLower = string.lower(inst.Name)
-    local isDropName = (inst.Name == "GunDrop") or string.find(nameLower, "gundrop", 1, true) ~= nil
+    if isPartInsideAnyCharacter(inst) then
+        return nil
+    end
 
-    if isDropName then
-        if inst:IsA("BasePart") then
-            return inst
-        elseif inst:IsA("Model") then
-            local p = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart")
-            if p then return p end
-        elseif inst:IsA("Tool") then
-            local handle = inst:FindFirstChild("Handle")
-            if handle and handle:IsA("BasePart") then
-                return handle
-            end
-            return inst:FindFirstChildWhichIsA("BasePart", true)
+    if inst:IsA("BasePart") then
+        return inst
+    elseif inst:IsA("Model") then
+        local primary = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true)
+        if primary and primary:IsA("BasePart") then
+            return primary
         end
+    elseif inst:IsA("Tool") then
+        local handle = inst:FindFirstChild("Handle")
+        if handle and handle:IsA("BasePart") then
+            return handle
+        end
+        return inst:FindFirstChildWhichIsA("BasePart", true)
     end
 
     return nil
@@ -549,12 +599,15 @@ local function enqueueGunPart(part: BasePart?)
     if not part or not part.Parent then
         return
     end
-    for _, existing in ipairs(queuedGunParts) do
-        if existing == part then
+    for i = #queuedGunParts, 1, -1 do
+        local item = queuedGunParts[i]
+        if not item or not item.Parent then
+            table.remove(queuedGunParts, i)
+        elseif item == part then
             return
         end
     end
-    table.insert(queuedGunParts, part)
+        table.insert(queuedGunParts, part)
 end
 
 local function findActiveDroppedGun(rootPos: Vector3): BasePart?
@@ -567,11 +620,28 @@ local function findActiveDroppedGun(rootPos: Vector3): BasePart?
         end
     end
 
-    for _, desc in ipairs(workspace:GetDescendants()) do
-        local part = isDroppedGunCandidate(desc)
-        if part and part.Parent and isValidPos(part.Position) then
-            if (part.Position - rootPos).Magnitude <= Config.MaxTargetDistance then
-                return part
+    local now = os.clock()
+    if (now - lastGunScan) < Config.GunScanInterval then
+        return nil
+    end
+    lastGunScan = now
+
+    for _, child in ipairs(workspace:GetChildren()) do
+        if child.Name ~= "Lobby" then
+            local directDrop = resolveGunDropPart(child)
+            if directDrop and isValidPos(directDrop.Position) then
+                if (directDrop.Position - rootPos).Magnitude <= Config.MaxTargetDistance then
+                    return directDrop
+                end
+            end
+
+            for _, sub in ipairs(child:GetChildren()) do
+                local subDrop = resolveGunDropPart(sub)
+                if subDrop and isValidPos(subDrop.Position) then
+                    if (subDrop.Position - rootPos).Magnitude <= Config.MaxTargetDistance then
+                        return subDrop
+                    end
+                end
             end
         end
     end
@@ -579,13 +649,68 @@ local function findActiveDroppedGun(rootPos: Vector3): BasePart?
     return nil
 end
 
-workspace.DescendantAdded:Connect(function(desc)
-    if not Config.AutoGrabGunEnabled then
+local function clearGunDropEsp()
+    for inst, hl in pairs(gunDropHighlights) do
+        pcall(function()
+            hl:Destroy()
+        end)
+        gunDropHighlights[inst] = nil
+    end
+end
+
+local function refreshGunDropEsp()
+    clearGunDropEsp()
+    if not Config.GunDropEspEnabled then
         return
     end
-    local part = isDroppedGunCandidate(desc)
-    if part then
-        enqueueGunPart(part)
+
+    for _, child in ipairs(workspace:GetChildren()) do
+        if child.Name ~= "Lobby" then
+            local targetsToCheck = { child }
+            for _, sub in ipairs(child:GetChildren()) do
+                table.insert(targetsToCheck, sub)
+            end
+            for _, inst in ipairs(targetsToCheck) do
+                local dropPart = resolveGunDropPart(inst)
+                if dropPart and dropPart.Parent then
+                    local adorneeTarget: Instance = inst:IsA("Model") and inst or dropPart
+                    if not gunDropHighlights[adorneeTarget] then
+                        local hl = Instance.new("Highlight")
+                        hl.Name = "MM2GunDropHighlight"
+                        hl.Adornee = adorneeTarget
+                        hl.FillColor = Color3.fromRGB(255, 200, 30)
+                        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+                        hl.FillTransparency = 0.35
+                        hl.OutlineTransparency = 0.05
+                        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                        local ok = pcall(function()
+                            hl.Parent = adorneeTarget
+                        end)
+                        if ok then
+                            gunDropHighlights[adorneeTarget] = hl
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+workspace.DescendantAdded:Connect(function(desc)
+    if not Config.AutoGrabGunEnabled and not Config.GunDropEspEnabled then
+        return
+    end
+    local nameLower = string.lower(desc.Name)
+    if desc.Name == "GunDrop" or string.find(nameLower, "gundrop", 1, true) then
+        local part = resolveGunDropPart(desc)
+        if part then
+            if Config.AutoGrabGunEnabled then
+                enqueueGunPart(part)
+            end
+            if Config.GunDropEspEnabled then
+                refreshGunDropEsp()
+            end
+        end
     end
 end)
 
@@ -680,10 +805,13 @@ local function createPanel()
     gui.ResetOnSpawn = false
     gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
+    local fullSize = UDim2.new(0, 276, 0, 356)
+    local miniSize = UDim2.new(0, 276, 0, 32)
+
     local frame = Instance.new("Frame")
     frame.Name = "MainFrame"
-    frame.Size = UDim2.new(0, 276, 0, 298)
-    frame.Position = UDim2.new(0.5, -138, 0.16, 0)
+    frame.Size = fullSize
+    frame.Position = UDim2.new(0.5, -138, 0.14, 0)
     frame.BackgroundColor3 = Color3.fromRGB(22, 24, 28)
     frame.BorderSizePixel = 0
     frame.Active = true
@@ -693,6 +821,13 @@ local function createPanel()
     local corner = Instance.new("UICorner")
     corner.CornerRadius = UDim.new(0, 8)
     corner.Parent = frame
+
+    local body = Instance.new("Frame")
+    body.Name = "Body"
+    body.Size = UDim2.new(1, 0, 1, -32)
+    body.Position = UDim2.new(0, 0, 0, 32)
+    body.BackgroundTransparency = 1
+    body.Parent = frame
 
     local header = Instance.new("Frame")
     header.Size = UDim2.new(1, 0, 0, 32)
@@ -705,7 +840,7 @@ local function createPanel()
     headerCorner.Parent = header
 
     local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, -40, 1, 0)
+    title.Size = UDim2.new(1, -66, 1, 0)
     title.Position = UDim2.new(0, 10, 0, 0)
     title.BackgroundTransparency = 1
     title.Text = "MM2 Multi Tool"
@@ -714,6 +849,16 @@ local function createPanel()
     title.Font = Enum.Font.GothamBold
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.Parent = header
+
+    local minBtn = Instance.new("TextButton")
+    minBtn.Size = UDim2.new(0, 24, 0, 22)
+    minBtn.Position = UDim2.new(1, -56, 0.5, -11)
+    minBtn.BackgroundColor3 = Color3.fromRGB(65, 72, 85)
+    minBtn.Text = "-"
+    minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    minBtn.TextSize = 13
+    minBtn.Font = Enum.Font.GothamBold
+    minBtn.Parent = header
 
     local closeBtn = Instance.new("TextButton")
     closeBtn.Size = UDim2.new(0, 24, 0, 22)
@@ -728,68 +873,70 @@ local function createPanel()
     local function makeBtn(name: string, yPos: number, text: string): TextButton
         local b = Instance.new("TextButton")
         b.Name = name
-        b.Size = UDim2.new(1, -20, 0, 28)
+        b.Size = UDim2.new(1, -20, 0, 26)
         b.Position = UDim2.new(0, 10, 0, yPos)
         b.BackgroundColor3 = Color3.fromRGB(130, 48, 48)
         b.Text = text
         b.TextColor3 = Color3.fromRGB(255, 255, 255)
         b.TextSize = 12
         b.Font = Enum.Font.GothamBold
-        b.Parent = frame
+        b.Parent = body
         local c = Instance.new("UICorner")
         c.CornerRadius = UDim.new(0, 6)
         c.Parent = b
         return b
     end
 
-    local bCoin = makeBtn("CoinBtn", 38, "Coins: OFF")
-    local bEsp = makeBtn("EspBtn", 70, "ESP Papeis: OFF")
-    local bKill = makeBtn("KillBtn", 102, "Auto Kill: OFF")
-    local bGun = makeBtn("GunBtn", 134, "Grab Gun: OFF")
-    local bAfk = makeBtn("AfkBtn", 166, "Anti-AFK: OFF")
-    local bSilent = makeBtn("SilentBtn", 198, "Aim Cam: OFF")
+    local bCoin = makeBtn("CoinBtn", 6, "Coins: OFF")
+    local bEsp = makeBtn("EspBtn", 36, "ESP Papeis: OFF")
+    local bGunEsp = makeBtn("GunEspBtn", 66, "ESP GunDrop: OFF")
+    local bKill = makeBtn("KillBtn", 96, "Auto Kill: OFF")
+    local bGun = makeBtn("GunBtn", 126, "Grab Gun: OFF")
+    local bAvoid = makeBtn("AvoidBtn", 156, "Evitar Murder: OFF")
+    local bAfk = makeBtn("AfkBtn", 186, "Anti-AFK: OFF")
+    local bSilent = makeBtn("SilentBtn", 216, "Aim Cam: OFF")
 
     local spdDown = Instance.new("TextButton")
     spdDown.Size = UDim2.new(0, 32, 0, 24)
-    spdDown.Position = UDim2.new(0, 10, 0, 232)
+    spdDown.Position = UDim2.new(0, 10, 0, 248)
     spdDown.BackgroundColor3 = Color3.fromRGB(55, 60, 70)
     spdDown.Text = "-"
     spdDown.TextColor3 = Color3.fromRGB(255, 255, 255)
     spdDown.TextSize = 14
     spdDown.Font = Enum.Font.GothamBold
-    spdDown.Parent = frame
+    spdDown.Parent = body
 
     local spdUp = Instance.new("TextButton")
     spdUp.Size = UDim2.new(0, 32, 0, 24)
-    spdUp.Position = UDim2.new(1, -42, 0, 232)
+    spdUp.Position = UDim2.new(1, -42, 0, 248)
     spdUp.BackgroundColor3 = Color3.fromRGB(55, 60, 70)
     spdUp.Text = "+"
     spdUp.TextColor3 = Color3.fromRGB(255, 255, 255)
     spdUp.TextSize = 14
     spdUp.Font = Enum.Font.GothamBold
-    spdUp.Parent = frame
+    spdUp.Parent = body
 
     local spdLbl = Instance.new("TextLabel")
     spdLbl.Size = UDim2.new(1, -92, 0, 24)
-    spdLbl.Position = UDim2.new(0, 46, 0, 232)
+    spdLbl.Position = UDim2.new(0, 46, 0, 248)
     spdLbl.BackgroundTransparency = 1
     spdLbl.Text = "Velocidade: " .. tostring(Config.MoveSpeed)
     spdLbl.TextColor3 = Color3.fromRGB(215, 225, 235)
     spdLbl.TextSize = 11
     spdLbl.Font = Enum.Font.Gotham
-    spdLbl.Parent = frame
+    spdLbl.Parent = body
 
     local stLbl = Instance.new("TextLabel")
-    stLbl.Size = UDim2.new(1, -20, 0, 28)
-    stLbl.Position = UDim2.new(0, 10, 0, 262)
+    stLbl.Size = UDim2.new(1, -20, 0, 34)
+    stLbl.Position = UDim2.new(0, 10, 0, 276)
     stLbl.BackgroundTransparency = 1
-    stLbl.Text = "Status: pronto (sem __namecall hook)"
+    stLbl.Text = "Status [0]: pronto"
     stLbl.TextColor3 = Color3.fromRGB(165, 175, 190)
     stLbl.TextSize = 11
     stLbl.Font = Enum.Font.Gotham
     stLbl.TextXAlignment = Enum.TextXAlignment.Left
-    stLbl.TextTruncate = Enum.TextTruncate.AtEnd
-    stLbl.Parent = frame
+    stLbl.TextWrapped = true
+    stLbl.Parent = body
 
     bCoin.MouseButton1Click:Connect(function()
         Config.CoinFarmEnabled = not Config.CoinFarmEnabled
@@ -801,6 +948,12 @@ local function createPanel()
         setEspEnabled(not Config.EspEnabled)
     end)
 
+    bGunEsp.MouseButton1Click:Connect(function()
+        Config.GunDropEspEnabled = not Config.GunDropEspEnabled
+        syncGlobalsAndButtons()
+        refreshGunDropEsp()
+    end)
+
     bKill.MouseButton1Click:Connect(function()
         Config.AutoKillEnabled = not Config.AutoKillEnabled
         syncGlobalsAndButtons()
@@ -809,6 +962,11 @@ local function createPanel()
 
     bGun.MouseButton1Click:Connect(function()
         Config.AutoGrabGunEnabled = not Config.AutoGrabGunEnabled
+        syncGlobalsAndButtons()
+    end)
+
+    bAvoid.MouseButton1Click:Connect(function()
+        Config.AvoidMurdererEnabled = not Config.AvoidMurdererEnabled
         syncGlobalsAndButtons()
     end)
 
@@ -831,13 +989,23 @@ local function createPanel()
         spdLbl.Text = "Velocidade: " .. tostring(Config.MoveSpeed)
     end)
 
+    minBtn.MouseButton1Click:Connect(function()
+        isMinimized = not isMinimized
+        body.Visible = not isMinimized
+        frame.Size = isMinimized and miniSize or fullSize
+        minBtn.Text = isMinimized and "+" or "-"
+    end)
+
     closeBtn.MouseButton1Click:Connect(function()
         Config.CoinFarmEnabled = false
         Config.AutoKillEnabled = false
         Config.AutoGrabGunEnabled = false
         Config.CameraAimEnabled = false
+        Config.GunDropEspEnabled = false
+        Config.AvoidMurdererEnabled = false
         setAntiAfkEnabled(false)
         setEspEnabled(false)
+        clearGunDropEsp()
         cancelActiveTween()
         gui:Destroy()
     end)
@@ -850,10 +1018,13 @@ local function createPanel()
 
     coinBtn = bCoin
     espBtn = bEsp
+    gunEspBtn = bGunEsp
     killBtn = bKill
     gunBtn = bGun
+    avoidBtn = bAvoid
     afkBtn = bAfk
     silentBtn = bSilent
+    speedLabel = spdLbl
     statusLabel = stLbl
 
     syncGlobalsAndButtons()
@@ -862,6 +1033,9 @@ local function createPanel()
     end
     if Config.EspEnabled then
         setEspEnabled(true)
+    end
+    if Config.GunDropEspEnabled then
+        refreshGunDropEsp()
     end
 end
 
@@ -874,6 +1048,7 @@ task.spawn(function()
     loopStarted = true
 
     local espAccum = 0
+    local gunEspAccum = 0
 
     while true do
         local dt = RunService.Heartbeat:Wait()
@@ -894,6 +1069,14 @@ task.spawn(function()
             end
         end
 
+        if Config.GunDropEspEnabled then
+            gunEspAccum += dt
+            if gunEspAccum >= 0.6 then
+                gunEspAccum = 0
+                refreshGunDropEsp()
+            end
+        end
+
         local _, rootPart, _ = getCharacterParts(LocalPlayer)
         if not rootPart then
             if Config.CoinFarmEnabled or Config.AutoKillEnabled or Config.AutoGrabGunEnabled then
@@ -910,8 +1093,9 @@ task.spawn(function()
                 moveToPosition(rootPart, gunPart.Position, function()
                     return Config.AutoGrabGunEnabled and gunPart.Parent ~= nil
                 end)
-                if gunPart and gunPart.Parent then
-                    triggerTouch(rootPart, gunPart)
+                local _, curRoot = getCharacterParts(LocalPlayer)
+                if curRoot and gunPart and gunPart.Parent then
+                    triggerTouch(curRoot, gunPart)
                 end
                 task.wait(0.05)
                 continue
@@ -938,11 +1122,21 @@ task.spawn(function()
         end
 
         if Config.CoinFarmEnabled then
+            if isMurdererNear(rootPart.Position) then
+                setStatus("Murderer perto — pausado")
+                task.wait(0.25)
+                continue
+            end
+
             local coinPart, touch, totalCoins = findNearestCoin(rootPart.Position)
             if coinPart and coinPart.Parent then
                 setStatus(string.format("coletando moeda (%d no mapa)", totalCoins))
                 moveToPosition(rootPart, coinPart.Position, function()
-                    return Config.CoinFarmEnabled and not Config.AutoGrabGunEnabled and coinPart.Parent ~= nil
+                    if not Config.CoinFarmEnabled or Config.AutoGrabGunEnabled or not coinPart.Parent then
+                        return false
+                    end
+                    local _, r = getCharacterParts(LocalPlayer)
+                    return not (r and isMurdererNear(r.Position))
                 end)
                 local _, curRoot = getCharacterParts(LocalPlayer)
                 if curRoot and coinPart.Parent then
@@ -950,6 +1144,7 @@ task.spawn(function()
                     if touch and touch.Parent and touch.Parent:IsA("BasePart") then
                         triggerTouch(curRoot, touch.Parent)
                     end
+                    collectedCoinsCount += 1
                 end
                 task.wait(Config.TouchCooldown)
                 continue

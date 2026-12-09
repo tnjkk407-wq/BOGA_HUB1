@@ -878,7 +878,7 @@ local function createPanel()
     title.Size = UDim2.new(1, -66, 1, 0)
     title.Position = UDim2.new(0, 10, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = "MM2 Multi Tool"
+    title.Text = "destroyer script"
     title.TextColor3 = Color3.fromRGB(240, 244, 248)
     title.TextSize = 13
     title.Font = Enum.Font.GothamBold

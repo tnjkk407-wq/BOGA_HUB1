@@ -2,12 +2,12 @@
 -- Painel unificado para MM2 via Delta:
 --   1) Coins (Workspace.<Mapa>.CoinContainer.Coin_Server)
 --   2) ESP Papeis (Murderer / Sheriff / Innocent via Knife e Gun)
---   3) Auto Kill (quando equipado com Knife)
---   4) Grab Gun (otimizado, sem GetDescendants global a cada frame)
---   5) Anti-AFK (previne desconexao por inatividade durante o farm)
---   6) Aim Cam (alinhamento de camera sem __namecall hook para evitar crash)
---   7) ESP GunDrop (destaca arma dropada no mapa)
---   8) Evitar Murderer (pausa o Coin Farm se o Murderer chegar perto)
+--   3) ESP GunDrop (destaca arma dropada no mapa)
+--   4) Auto Kill (quando equipado com Knife)
+--   5) Grab Gun (otimizado, sem GetDescendants global a cada frame)
+--   6) Evitar Murderer (pausa o Coin Farm se o Murderer chegar perto)
+--   7) Anti-AFK (previne desconexao por inatividade durante o farm)
+--   8) Silent Aim (redireciona Raycast/FindPartOnRay do workspace sem hook __namecall)
 --   9) Minimizar painel (- / + no topo) e contador de moedas coletadas
 
 local Players = game:GetService("Players")
@@ -20,12 +20,12 @@ local LocalPlayer = Players.LocalPlayer
 local Config = {
     CoinFarmEnabled = false,
     EspEnabled = false,
+    GunDropEspEnabled = false,
     AutoKillEnabled = false,
     AutoGrabGunEnabled = false,
-    AntiAfkEnabled = false,
-    CameraAimEnabled = false, -- desligado por padrao; sem hook __namecall para evitar crash
-    GunDropEspEnabled = false,
     AvoidMurdererEnabled = false,
+    AntiAfkEnabled = false,
+    SilentAimEnabled = false, -- sem hook __namecall; redireciona metodos diretos do workspace
 
     MoveSpeed = 32,
     ArriveDistance = 4.2,
@@ -40,12 +40,12 @@ local Config = {
 if getgenv then
     if getgenv().MM2CoinFarm == nil then getgenv().MM2CoinFarm = Config.CoinFarmEnabled else Config.CoinFarmEnabled = (getgenv().MM2CoinFarm == true) end
     if getgenv().MM2Esp == nil then getgenv().MM2Esp = Config.EspEnabled else Config.EspEnabled = (getgenv().MM2Esp == true) end
+    if getgenv().MM2GunDropEsp == nil then getgenv().MM2GunDropEsp = Config.GunDropEspEnabled else Config.GunDropEspEnabled = (getgenv().MM2GunDropEsp == true) end
     if getgenv().MM2AutoKill == nil then getgenv().MM2AutoKill = Config.AutoKillEnabled else Config.AutoKillEnabled = (getgenv().MM2AutoKill == true) end
     if getgenv().MM2AutoGrabGun == nil then getgenv().MM2AutoGrabGun = Config.AutoGrabGunEnabled else Config.AutoGrabGunEnabled = (getgenv().MM2AutoGrabGun == true) end
-    if getgenv().MM2AntiAfk == nil then getgenv().MM2AntiAfk = Config.AntiAfkEnabled else Config.AntiAfkEnabled = (getgenv().MM2AntiAfk == true) end
-    if getgenv().MM2SilentAim == nil then getgenv().MM2SilentAim = Config.CameraAimEnabled else Config.CameraAimEnabled = (getgenv().MM2SilentAim == true) end
-    if getgenv().MM2GunDropEsp == nil then getgenv().MM2GunDropEsp = Config.GunDropEspEnabled else Config.GunDropEspEnabled = (getgenv().MM2GunDropEsp == true) end
     if getgenv().MM2AvoidMurderer == nil then getgenv().MM2AvoidMurderer = Config.AvoidMurdererEnabled else Config.AvoidMurdererEnabled = (getgenv().MM2AvoidMurderer == true) end
+    if getgenv().MM2AntiAfk == nil then getgenv().MM2AntiAfk = Config.AntiAfkEnabled else Config.AntiAfkEnabled = (getgenv().MM2AntiAfk == true) end
+    if getgenv().MM2SilentAim == nil then getgenv().MM2SilentAim = Config.SilentAimEnabled else Config.SilentAimEnabled = (getgenv().MM2SilentAim == true) end
 end
 
 local activeTween: Tween? = nil
@@ -56,15 +56,21 @@ local lastGunScan = 0
 local collectedCoinsCount = 0
 local isMinimized = false
 
+local silentHookActive = false
+local origWorkspaceRaycast: any = nil
+local origFindPartOnRay: any = nil
+local origFindPartOnRayIgnore: any = nil
+local origFindPartOnRayWhitelist: any = nil
+
 local statusLabel: TextLabel? = nil
 local coinBtn: TextButton? = nil
 local espBtn: TextButton? = nil
+local gunEspBtn: TextButton? = nil
 local killBtn: TextButton? = nil
 local gunBtn: TextButton? = nil
+local avoidBtn: TextButton? = nil
 local afkBtn: TextButton? = nil
 local silentBtn: TextButton? = nil
-local gunEspBtn: TextButton? = nil
-local avoidBtn: TextButton? = nil
 local speedLabel: TextLabel? = nil
 
 local espHighlights: { [Player]: Highlight } = {}
@@ -88,22 +94,22 @@ end
 local function syncGlobalsAndButtons()
     styleToggle(coinBtn, Config.CoinFarmEnabled, "Coins: ON", "Coins: OFF")
     styleToggle(espBtn, Config.EspEnabled, "ESP Papeis: ON", "ESP Papeis: OFF")
+    styleToggle(gunEspBtn, Config.GunDropEspEnabled, "ESP GunDrop: ON", "ESP GunDrop: OFF")
     styleToggle(killBtn, Config.AutoKillEnabled, "Auto Kill: ON", "Auto Kill: OFF")
     styleToggle(gunBtn, Config.AutoGrabGunEnabled, "Grab Gun: ON", "Grab Gun: OFF")
-    styleToggle(afkBtn, Config.AntiAfkEnabled, "Anti-AFK: ON", "Anti-AFK: OFF")
-    styleToggle(silentBtn, Config.CameraAimEnabled, "Aim Cam: ON", "Aim Cam: OFF")
-    styleToggle(gunEspBtn, Config.GunDropEspEnabled, "ESP GunDrop: ON", "ESP GunDrop: OFF")
     styleToggle(avoidBtn, Config.AvoidMurdererEnabled, "Evitar Murder: ON", "Evitar Murder: OFF")
+    styleToggle(afkBtn, Config.AntiAfkEnabled, "Anti-AFK: ON", "Anti-AFK: OFF")
+    styleToggle(silentBtn, Config.SilentAimEnabled, "Silent Aim: ON", "Silent Aim: OFF")
 
     if getgenv then
         getgenv().MM2CoinFarm = Config.CoinFarmEnabled
         getgenv().MM2Esp = Config.EspEnabled
+        getgenv().MM2GunDropEsp = Config.GunDropEspEnabled
         getgenv().MM2AutoKill = Config.AutoKillEnabled
         getgenv().MM2AutoGrabGun = Config.AutoGrabGunEnabled
-        getgenv().MM2AntiAfk = Config.AntiAfkEnabled
-        getgenv().MM2SilentAim = Config.CameraAimEnabled
-        getgenv().MM2GunDropEsp = Config.GunDropEspEnabled
         getgenv().MM2AvoidMurderer = Config.AvoidMurdererEnabled
+        getgenv().MM2AntiAfk = Config.AntiAfkEnabled
+        getgenv().MM2SilentAim = Config.SilentAimEnabled
     end
 end
 
@@ -333,8 +339,8 @@ local function setEspEnabled(state: boolean)
     end
 end
 
--- === ALINHAMENTO DE CAMERA PARA SHERIFF (SEM __namecall HOOK) ===
-local function getMurdererAimPart(): BasePart?
+-- === SILENT AIM PARA SHERIFF (SEM __namecall HOOK) ===
+local function getMurdererTargetPart(): BasePart?
     local bestPart: BasePart? = nil
     local bestDist = math.huge
     local _, myRoot = getCharacterParts(LocalPlayer)
@@ -345,12 +351,12 @@ local function getMurdererAimPart(): BasePart?
             local char, root, hum = getCharacterParts(plr)
             if char and root and hum and hum.Health > 0 then
                 local head = char:FindFirstChild("Head")
-                local aimPart: BasePart? = (head and head:IsA("BasePart")) and head or root
-                if aimPart and aimPart.Parent and isValidPos(aimPart.Position) then
-                    local dist = origin and (aimPart.Position - origin).Magnitude or 0
+                local part: BasePart? = (head and head:IsA("BasePart")) and head or root
+                if part and part.Parent and isValidPos(part.Position) then
+                    local dist = origin and (part.Position - origin).Magnitude or 0
                     if dist <= Config.MaxTargetDistance and dist < bestDist then
                         bestDist = dist
-                        bestPart = aimPart
+                        bestPart = part
                     end
                 end
             end
@@ -360,7 +366,7 @@ local function getMurdererAimPart(): BasePart?
     return bestPart
 end
 
-local function localHasGunEquipped(): boolean
+local function isHoldingGun(): boolean
     local char = LocalPlayer.Character
     if not char then
         return false
@@ -376,19 +382,91 @@ local function localHasGunEquipped(): boolean
     return false
 end
 
-local function stepCameraAim()
-    if not Config.CameraAimEnabled then
-        return
-    end
-    if not localHasGunEquipped() then
-        return
-    end
-    local targetPart = getMurdererAimPart()
-    local cam = workspace.CurrentCamera
-    if targetPart and targetPart.Parent and cam and cam.Parent and isValidPos(targetPart.Position) then
+local function setSilentAimEnabled(state: boolean)
+    Config.SilentAimEnabled = state
+    syncGlobalsAndButtons()
+
+    if state and not silentHookActive then
+        origWorkspaceRaycast = origWorkspaceRaycast or workspace.Raycast
+        origFindPartOnRay = origFindPartOnRay or workspace.FindPartOnRay
+        origFindPartOnRayIgnore = origFindPartOnRayIgnore or workspace.FindPartOnRayWithIgnoreList
+        origFindPartOnRayWhitelist = origFindPartOnRayWhitelist or workspace.FindPartOnRayWithWhitelist
+
         pcall(function()
-            cam.CFrame = CFrame.lookAt(cam.CFrame.Position, targetPart.Position)
+            if origWorkspaceRaycast then
+                workspace.Raycast = function(self: Instance, origin: Vector3, direction: Vector3, params: RaycastParams?)
+                    if Config.SilentAimEnabled and self == workspace and isHoldingGun() then
+                        local target = getMurdererTargetPart()
+                        if target and target.Parent and isValidPos(origin) and isValidPos(target.Position) then
+                            local delta = target.Position - origin
+                            if delta.Magnitude > 0.01 then
+                                local len = math.max(direction.Magnitude, delta.Magnitude + 4)
+                                direction = delta.Unit * len
+                            end
+                        end
+                    end
+                    return origWorkspaceRaycast(self, origin, direction, params)
+                end
+            end
+
+            if origFindPartOnRay then
+                workspace.FindPartOnRay = function(self: Instance, ray: Ray, ...)
+                    if Config.SilentAimEnabled and self == workspace and isHoldingGun() and typeof(ray) == "Ray" then
+                        local target = getMurdererTargetPart()
+                        if target and target.Parent and isValidPos(ray.Origin) and isValidPos(target.Position) then
+                            local delta = target.Position - ray.Origin
+                            if delta.Magnitude > 0.01 then
+                                local len = math.max(ray.Direction.Magnitude, delta.Magnitude + 4)
+                                ray = Ray.new(ray.Origin, delta.Unit * len)
+                            end
+                        end
+                    end
+                    return origFindPartOnRay(self, ray, ...)
+                end
+            end
+
+            if origFindPartOnRayIgnore then
+                workspace.FindPartOnRayWithIgnoreList = function(self: Instance, ray: Ray, ...)
+                    if Config.SilentAimEnabled and self == workspace and isHoldingGun() and typeof(ray) == "Ray" then
+                        local target = getMurdererTargetPart()
+                        if target and target.Parent and isValidPos(ray.Origin) and isValidPos(target.Position) then
+                            local delta = target.Position - ray.Origin
+                            if delta.Magnitude > 0.01 then
+                                local len = math.max(ray.Direction.Magnitude, delta.Magnitude + 4)
+                                ray = Ray.new(ray.Origin, delta.Unit * len)
+                            end
+                        end
+                    end
+                    return origFindPartOnRayIgnore(self, ray, ...)
+                end
+            end
+
+            if origFindPartOnRayWhitelist then
+                workspace.FindPartOnRayWithWhitelist = function(self: Instance, ray: Ray, ...)
+                    if Config.SilentAimEnabled and self == workspace and isHoldingGun() and typeof(ray) == "Ray" then
+                        local target = getMurdererTargetPart()
+                        if target and target.Parent and isValidPos(ray.Origin) and isValidPos(target.Position) then
+                            local delta = target.Position - ray.Origin
+                            if delta.Magnitude > 0.01 then
+                                local len = math.max(ray.Direction.Magnitude, delta.Magnitude + 4)
+                                ray = Ray.new(ray.Origin, delta.Unit * len)
+                            end
+                        end
+                    end
+                    return origFindPartOnRayWhitelist(self, ray, ...)
+                end
+            end
+
+            silentHookActive = true
         end)
+    elseif not state and silentHookActive then
+        pcall(function()
+            if origWorkspaceRaycast then workspace.Raycast = origWorkspaceRaycast end
+            if origFindPartOnRay then workspace.FindPartOnRay = origFindPartOnRay end
+            if origFindPartOnRayIgnore then workspace.FindPartOnRayWithIgnoreList = origFindPartOnRayIgnore end
+            if origFindPartOnRayWhitelist then workspace.FindPartOnRayWithWhitelist = origFindPartOnRayWhitelist end
+        end)
+        silentHookActive = false
     end
 end
 
@@ -607,7 +685,7 @@ local function enqueueGunPart(part: BasePart?)
             return
         end
     end
-        table.insert(queuedGunParts, part)
+    table.insert(queuedGunParts, part)
 end
 
 local function findActiveDroppedGun(rootPos: Vector3): BasePart?
@@ -894,7 +972,7 @@ local function createPanel()
     local bGun = makeBtn("GunBtn", 126, "Grab Gun: OFF")
     local bAvoid = makeBtn("AvoidBtn", 156, "Evitar Murder: OFF")
     local bAfk = makeBtn("AfkBtn", 186, "Anti-AFK: OFF")
-    local bSilent = makeBtn("SilentBtn", 216, "Aim Cam: OFF")
+    local bSilent = makeBtn("SilentBtn", 216, "Silent Aim: OFF")
 
     local spdDown = Instance.new("TextButton")
     spdDown.Size = UDim2.new(0, 32, 0, 24)
@@ -975,8 +1053,7 @@ local function createPanel()
     end)
 
     bSilent.MouseButton1Click:Connect(function()
-        Config.CameraAimEnabled = not Config.CameraAimEnabled
-        syncGlobalsAndButtons()
+        setSilentAimEnabled(not Config.SilentAimEnabled)
     end)
 
     spdDown.MouseButton1Click:Connect(function()
@@ -1000,9 +1077,9 @@ local function createPanel()
         Config.CoinFarmEnabled = false
         Config.AutoKillEnabled = false
         Config.AutoGrabGunEnabled = false
-        Config.CameraAimEnabled = false
         Config.GunDropEspEnabled = false
         Config.AvoidMurdererEnabled = false
+        setSilentAimEnabled(false)
         setAntiAfkEnabled(false)
         setEspEnabled(false)
         clearGunDropEsp()
@@ -1028,6 +1105,9 @@ local function createPanel()
     statusLabel = stLbl
 
     syncGlobalsAndButtons()
+    if Config.SilentAimEnabled then
+        setSilentAimEnabled(true)
+    end
     if Config.AntiAfkEnabled then
         setAntiAfkEnabled(true)
     end
@@ -1057,10 +1137,6 @@ task.spawn(function()
             pulseAntiAfk()
         end
 
-        if Config.CameraAimEnabled then
-            stepCameraAim()
-        end
-
         if Config.EspEnabled then
             espAccum += dt
             if espAccum >= 0.35 then
@@ -1084,7 +1160,7 @@ task.spawn(function()
             end
             task.wait(0.25)
             continue
-        end
+                        end
 
         if Config.AutoGrabGunEnabled then
             local gunPart = findActiveDroppedGun(rootPart.Position)
@@ -1160,3 +1236,5 @@ task.spawn(function()
         end
     end
 end)
+
+ 

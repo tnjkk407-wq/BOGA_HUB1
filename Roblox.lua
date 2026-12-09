@@ -1,477 +1,343 @@
-if game.CoreGui:FindFirstChild("MM2DARKCLASSICHUB") then
-    game.CoreGui.MM2DARKCLASSICHUB:Destroy()
-end
+-- mm2_coin_scanner.lua
+-- Execute dentro do jogo (com rodada ativa) via Delta para descobrir o layout real de moedas
+-- e exibir um painel flutuante com log e botao de copiar.
 
-if game.PlaceId ~= 142823291 then
-    game:GetService("Players").LocalPlayer:Kick("Apenas Murder Mystery 2!")
-    return
-end
-
-local CoreGui = game:GetService("CoreGui")
-local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+
 local LocalPlayer = Players.LocalPlayer
-local Camera = workspace.CurrentCamera
-local Mouse = LocalPlayer:GetMouse()
 
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "MM2DARKCLASSICHUB"
-ScreenGui.Parent = CoreGui
-ScreenGui.ResetOnSpawn = false
-
-local MainFrame = Instance.new("Frame")
-MainFrame.Parent = ScreenGui
-MainFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-MainFrame.BackgroundTransparency = 0.08
-MainFrame.Position = UDim2.new(0.5, -170, 0.5, -220)
-MainFrame.Size = UDim2.new(0, 340, 0, 450)
-MainFrame.Active = true
-MainFrame.Draggable = true
-MainFrame.ClipsDescendants = true
-
-local UICornerMain = Instance.new("UICorner")
-UICornerMain.CornerRadius = UDim.new(0, 10)
-UICornerMain.Parent = MainFrame
-
-local UIStrokeMain = Instance.new("UIStroke")
-UIStrokeMain.Color = Color3.fromRGB(180, 0, 0)
-UIStrokeMain.Thickness = 1.8
-UIStrokeMain.Parent = MainFrame
-
-local TitleBar = Instance.new("Frame")
-TitleBar.Parent = MainFrame
-TitleBar.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
-TitleBar.BackgroundTransparency = 0.05
-TitleBar.Size = UDim2.new(1, 0, 0, 38)
-Instance.new("UICorner", TitleBar).CornerRadius = UDim.new(0, 10)
-
-local Title = Instance.new("TextLabel")
-Title.Parent = TitleBar
-Title.BackgroundTransparency = 1
-Title.Size = UDim2.new(1, -45, 1, 0)
-Title.Position = UDim2.new(0, 14, 0, 0)
-Title.Font = Enum.Font.GothamBold
-Title.Text = "VAMPIRE MM2"
-Title.TextColor3 = Color3.fromRGB(255, 50, 50)
-Title.TextSize = 12
-Title.TextXAlignment = Enum.TextXAlignment.Left
-
-local MinimizeBtn = Instance.new("TextButton")
-MinimizeBtn.Parent = TitleBar
-MinimizeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 42)
-MinimizeBtn.BackgroundTransparency = 0.5
-MinimizeBtn.Position = UDim2.new(1, -34, 0.5, -13)
-MinimizeBtn.Size = UDim2.new(0, 26, 0, 26)
-MinimizeBtn.Font = Enum.Font.GothamBold
-MinimizeBtn.Text = "─"
-MinimizeBtn.TextColor3 = Color3.fromRGB(200, 200, 220)
-MinimizeBtn.TextSize = 13
-Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(0, 6)
-
-local NavBar = Instance.new("Frame")
-NavBar.Parent = MainFrame
-NavBar.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
-NavBar.BackgroundTransparency = 0.4
-NavBar.Position = UDim2.new(0, 10, 0, 46)
-NavBar.Size = UDim2.new(1, -20, 0, 36)
-Instance.new("UICorner", NavBar).CornerRadius = UDim.new(0, 8)
-
-local NavLayout = Instance.new("UIListLayout")
-NavLayout.Parent = NavBar
-NavLayout.FillDirection = Enum.FillDirection.Horizontal
-NavLayout.SortOrder = Enum.SortOrder.LayoutOrder
-NavLayout.Padding = UDim.new(0, 3)
-
-local function createTabButton(text, order)
-    local btn = Instance.new("TextButton")
-    btn.Parent = NavBar
-    btn.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
-    btn.BackgroundTransparency = 0.4
-    btn.Size = UDim2.new(0.33, -2, 1, 0)
-    btn.Font = Enum.Font.GothamBold
-    btn.Text = text
-    btn.TextColor3 = Color3.fromRGB(130, 130, 160)
-    btn.TextSize = 10
-    btn.LayoutOrder = order
-    btn.AutoButtonColor = false
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
-    return btn
-end
-
-local VampireTabBtn = createTabButton("VAMPIRE", 1)
-local UniversalTabBtn = createTabButton("UNIVERSAL", 2)
-local MiscTabBtn = createTabButton("MISC", 3)
-
-local PagesContainer = Instance.new("Frame")
-PagesContainer.Parent = MainFrame
-PagesContainer.BackgroundTransparency = 1
-PagesContainer.Position = UDim2.new(0, 0, 0, 88)
-PagesContainer.Size = UDim2.new(1, 0, 1, -88)
-
-local function createPage()
-    local page = Instance.new("ScrollingFrame")
-    page.Parent = PagesContainer
-    page.Active = true
-    page.BackgroundTransparency = 1
-    page.BorderSizePixel = 0
-    page.Size = UDim2.new(1, 0, 1, 0)
-    page.CanvasSize = UDim2.new(0, 0, 0, 0)
-    page.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    page.ScrollBarThickness = 3
-    page.ScrollBarImageColor3 = Color3.fromRGB(180, 0, 0)
-    page.Visible = false
-    local layout = Instance.new("UIListLayout")
-    layout.Parent = page
-    layout.SortOrder = Enum.SortOrder.LayoutOrder
-    layout.Padding = UDim.new(0, 8)
-    local padding = Instance.new("UIPadding")
-    padding.Parent = page
-    padding.PaddingTop = UDim.new(0, 4)
-    padding.PaddingLeft = UDim.new(0, 12)
-    padding.PaddingRight = UDim.new(0, 12)
-    padding.PaddingBottom = UDim.new(0, 16)
-    return page
-end
-
-local VampirePage = createPage()
-VampirePage.Visible = true
-local UniversalPage = createPage()
-local MiscPage = createPage()
-
-local tabs = {
-    {btn = VampireTabBtn, page = VampirePage},
-    {btn = UniversalTabBtn, page = UniversalPage},
-    {btn = MiscTabBtn, page = MiscPage}
+local ScannerConfig = {
+    MaxDescendants = 4000,     -- limite para evitar travar o cliente em mapas grandes
+    MaxPrinted = 40,           -- quantidade maxima de exemplos impressos por execucao
+    IncludeNonCoinHints = false, -- mude para true se quiser ver TouchTransmitter fora de "coin"
 }
 
-for _, t in ipairs(tabs) do
-    t.btn.MouseButton1Click:Connect(function()
-        for _, other in ipairs(tabs) do
-            other.page.Visible = false
-            TweenService:Create(other.btn, TweenInfo.new(0.2), {TextColor3 = Color3.fromRGB(130, 130, 160), BackgroundColor3 = Color3.fromRGB(22, 22, 30)}):Play()
-        end
-        t.page.Visible = true
-        TweenService:Create(t.btn, TweenInfo.new(0.2), {TextColor3 = Color3.fromRGB(255, 255, 255), BackgroundColor3 = Color3.fromRGB(120, 0, 0)}):Play()
-    end)
-end
-VampireTabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-VampireTabBtn.BackgroundColor3 = Color3.fromRGB(120, 0, 0)
+local logLines: { string } = {}
+local consoleTextBox: TextBox? = nil
+local copyButton: TextButton? = nil
+local statusLabel: TextLabel? = nil
 
-local function createCategory(parent, text)
-    local lbl = Instance.new("TextLabel")
-    lbl.Parent = parent
-    lbl.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
-    lbl.BackgroundTransparency = 0.5
-    lbl.Size = UDim2.new(1, 0, 0, 26)
-    lbl.Font = Enum.Font.GothamBold
-    lbl.Text = "  " .. text
-    lbl.TextColor3 = Color3.fromRGB(200, 50, 50)
-    lbl.TextSize = 10
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 5)
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(60, 20, 20)
-    stroke.Thickness = 1
-    stroke.Parent = lbl
-    return lbl
+local function getFullLogText(): string
+    return table.concat(logLines, "\n")
 end
 
-local function createButton(parent, name, callback)
-    local btn = Instance.new("TextButton")
-    btn.Parent = parent
-    btn.BackgroundColor3 = Color3.fromRGB(24, 24, 34)
-    btn.BackgroundTransparency = 0.15
-    btn.Size = UDim2.new(1, 0, 0, 34)
-    btn.Font = Enum.Font.GothamMedium
-    btn.Text = "  " .. name
-    btn.TextColor3 = Color3.fromRGB(220, 220, 240)
-    btn.TextSize = 11
-    btn.TextXAlignment = Enum.TextXAlignment.Left
-    btn.AutoButtonColor = false
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(60, 60, 85)
-    stroke.Thickness = 1
-    stroke.Parent = btn
-    btn.MouseEnter:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(60, 20, 30)}):Play()
-        stroke.Color = Color3.fromRGB(180, 0, 0)
-    end)
-    btn.MouseLeave:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(24, 24, 34)}):Play()
-        stroke.Color = Color3.fromRGB(60, 60, 85)
-    end)
-    btn.MouseButton1Click:Connect(callback)
-    return btn
+local function refreshConsoleUi()
+    local fullText = getFullLogText()
+    if consoleTextBox and consoleTextBox.Parent then
+        consoleTextBox.Text = fullText
+    end
 end
 
--- === FUNÇÕES DO VAMPIRE ===
-local function getCargo(plr)
-    if not plr.Character then return "Inocente" end
-    local temMurder, temXerife = false, false
-    local function checarObj(obj)
-        if not obj then return end
-        local name = obj.Name:lower()
-        if obj:IsA("Tool") then
-            if name:find("knife") or name:find("murder") or name:find("faca") then temMurder = true end
-            if name:find("gun") or name:find("sheriff") or name:find("xerife") then temXerife = true end
-        end
-    end
-    for _, obj in pairs(plr.Character:GetChildren()) do checarObj(obj) end
-    local bp = plr:FindFirstChild("Backpack")
-    if bp then for _, obj in pairs(bp:GetChildren()) do checarObj(obj) end end
-    if getnilinstances then
-        for _, obj in pairs(getnilinstances()) do
-            pcall(function()
-                if obj:IsA("Tool") and (obj.Parent == plr or (obj.Parent and obj.Parent.Parent == plr)) then checarObj(obj) end
-            end)
-        end
-    end
-    if temMurder then return "Murder" end
-    if temXerife then return "Xerife" end
-    return "Inocente"
+local function logLine(msg: string)
+    local line = tostring(msg)
+    table.insert(logLines, line)
+    print(line)
+    refreshConsoleUi()
 end
 
-createCategory(VampirePage, "ESP E CARGOS")
-local espEnabled = false
-createButton(VampirePage, "Toggle ESP (Ver Cargos)", function()
-    espEnabled = not espEnabled
-    if espEnabled then
-        task.spawn(function()
-            while espEnabled do
-                task.wait(0.5)
-                for _, p in ipairs(Players:GetPlayers()) do
-                    if p ~= LocalPlayer and p.Character then
-                        local head = p.Character:FindFirstChild("Head")
-                        if head then
-                            local bb = head:FindFirstChild("VampireESP")
-                            if not bb then
-                                bb = Instance.new("BillboardGui")
-                                bb.Name = "VampireESP"
-                                bb.Size = UDim2.new(0, 150, 0, 50)
-                                bb.StudsOffset = Vector3.new(0, 2.5, 0)
-                                bb.AlwaysOnTop = true
-                                bb.Parent = head
-                                local txt = Instance.new("TextLabel", bb)
-                                txt.Name = "Txt"
-                                txt.Size = UDim2.new(1, 0, 1, 0)
-                                txt.BackgroundTransparency = 1
-                                txt.Font = Enum.Font.GothamBold
-                                txt.TextSize = 14
-                                txt.TextStrokeTransparency = 0.5
-                            end
-                            local txt = bb:FindFirstChild("Txt")
-                            local cargo = getCargo(p)
-                            if txt then
-                                if cargo == "Murder" then txt.Text = "MURDER" txt.TextColor3 = Color3.fromRGB(255, 0, 0)
-                                elseif cargo == "Xerife" then txt.Text = "XERIFE" txt.TextColor3 = Color3.fromRGB(0, 170, 255)
-                                else txt.Text = "INOCENTE" txt.TextColor3 = Color3.fromRGB(255, 255, 255) end
-                            end
-                        end
-                    end
-                end
-            end
-        end)
-    else
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p.Character and p.Character:FindFirstChild("Head") then
-                local bb = p.Character.Head:FindFirstChild("VampireESP")
-                if bb then bb:Destroy() end
-            end
-        end
-    end
-end)
-
-createCategory(VampirePage, "AIMBOT")
-local aimbotEnabled = false
-createButton(VampirePage, "Toggle Aimbot", function()
-    aimbotEnabled = not aimbotEnabled
-    if aimbotEnabled then
-        task.spawn(function()
-            while aimbotEnabled do
-                RunService.RenderStepped:Wait()
-                local alvo, menorDist = nil, 140
-                local centro = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
-                for _, p in ipairs(Players:GetPlayers()) do
-                    if p ~= LocalPlayer and p.Character then
-                        local torso = p.Character:FindFirstChild("UpperTorso") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("Head")
-                        local hum = p.Character:FindFirstChildOfClass("Humanoid")
-                        if torso and hum and hum.Health > 0 then
-                            local telaPos, naTela = Camera:WorldToViewportPoint(torso.Position)
-                            if naTela then
-                                local dist = (Vector2.new(telaPos.X, telaPos.Y) - centro).Magnitude
-                                if dist < menorDist then menorDist = dist alvo = torso end
-                            end
-                        end
-                    end
-                end
-                if alvo then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.Position), 0.35) end
-            end
-        end)
-    end
-end)
-
-createCategory(VampirePage, "PEGAR GUN")
-createButton(VampirePage, "Auto-Pegar Gun", function()
-    local char = LocalPlayer.Character
-    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
-    local function pegarGun()
-        for _, v in pairs(workspace:GetDescendants()) do
-            if v.Name:lower():find("gun") or v.Name:lower():find("xerife") or v.Name:lower():find("pistol") then
-                if v:IsA("Tool") or v:IsA("MeshPart") or v:IsA("Part") or v:IsA("Model") then
-                    local pos = nil
-                    if v:IsA("BasePart") then pos = v.Position
-                    elseif v:FindFirstChild("Handle") then pos = v.Handle.Position
-                    elseif v:IsA("Model") and v:FindFirstChildOfClass("BasePart") then pos = v:FindFirstChildOfClass("BasePart").Position end
-                    if pos then
-                        char:PivotTo(CFrame.new(pos + Vector3.new(0, 2, 0)))
-                        task.wait(0.2)
-                        if v:IsA("Tool") then pcall(function() v.Parent = LocalPlayer.Backpack end) end
-                        return true
-                    end
-                end
-            end
-        end
+local function copyLogToClipboard(): boolean
+    local textToCopy = getFullLogText()
+    if textToCopy == "" then
         return false
     end
-    pegarGun()
-end)
 
--- === UNIVERSAL TAB ===
-createCategory(UniversalPage, "SCRIPTS")
-createButton(UniversalPage, "Infinite Yield (Admin)", function()
-    loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
-end)
-
-createCategory(UniversalPage, "CHEATS")
-local noclipEnabled = false
-RunService.Stepped:Connect(function()
-    if noclipEnabled and LocalPlayer.Character then
-        for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
-            if part:IsA("BasePart") then part.CanCollide = false end
+    if type(setclipboard) == "function" then
+        local ok = pcall(function()
+            setclipboard(textToCopy)
+        end)
+        if ok then
+            return true
         end
     end
-end)
-createButton(UniversalPage, "Toggle Noclip", function() noclipEnabled = not noclipEnabled end)
 
-local flyEnabled = false
-createButton(UniversalPage, "Toggle Fly", function()
-    flyEnabled = not flyEnabled
-    if flyEnabled then
-        local uis = UserInputService
-        local keys = {W = false, S = false, A = false, D = false}
-        uis.InputBegan:Connect(function(input)
-            if input.KeyCode == Enum.KeyCode.W then keys.W = true end
-            if input.KeyCode == Enum.KeyCode.S then keys.S = true end
-            if input.KeyCode == Enum.KeyCode.A then keys.A = true end
-            if input.KeyCode == Enum.KeyCode.D then keys.D = true end
+    if type(toclipboard) == "function" then
+        local ok = pcall(function()
+            toclipboard(textToCopy)
         end)
-        uis.InputEnded:Connect(function(input)
-            if input.KeyCode == Enum.KeyCode.W then keys.W = false end
-            if input.KeyCode == Enum.KeyCode.S then keys.S = false end
-            if input.KeyCode == Enum.KeyCode.A then keys.A = false end
-            if input.KeyCode == Enum.KeyCode.D then keys.D = false end
-        end)
-        RunService.RenderStepped:Connect(function(dt)
-            if not flyEnabled then return end
-            local char = LocalPlayer.Character
-            if char and char:FindFirstChild("HumanoidRootPart") then
-                local hrp = char.HumanoidRootPart
-                local moveDir = Vector3.new()
-                if keys.W then moveDir = moveDir + Camera.CFrame.LookVector end
-                if keys.S then moveDir = moveDir - Camera.CFrame.LookVector end
-                if keys.A then moveDir = moveDir - Camera.CFrame.RightVector end
-                if keys.D then moveDir = moveDir + Camera.CFrame.RightVector end
-                hrp.Velocity = Vector3.new(0, 0, 0)
-                hrp.CFrame = hrp.CFrame + (moveDir * 50 * dt)
-            end
-        end)
+        if ok then
+            return true
+        end
     end
-end)
 
-local infJumpEnabled = false
-UserInputService.JumpRequest:Connect(function()
-    if infJumpEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
-        LocalPlayer.Character.Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+    return false
+end
+
+local function getUiParent(): Instance
+    local okCore, core = pcall(function()
+        return CoreGui
+    end)
+    if okCore and core then
+        local testOk = pcall(function()
+            local folder = Instance.new("Folder")
+            folder.Name = "_DeltaLogProbe"
+            folder.Parent = core
+            folder:Destroy()
+        end)
+        if testOk then
+            return core
+        end
     end
-end)
-createButton(UniversalPage, "Toggle Infinite Jump", function() infJumpEnabled = not infJumpEnabled end)
 
--- === MISC TAB ===
-createCategory(MiscPage, "TP E FLING")
-local selectedTarget = nil
-local DropdownBtn = Instance.new("TextButton")
-DropdownBtn.Parent = MiscPage
-DropdownBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 34)
-DropdownBtn.Size = UDim2.new(1, 0, 0, 36)
-DropdownBtn.Font = Enum.Font.GothamMedium
-DropdownBtn.Text = "  Escolher Alvo..."
-DropdownBtn.TextColor3 = Color3.fromRGB(200, 200, 220)
-DropdownBtn.TextSize = 11
-DropdownBtn.TextXAlignment = Enum.TextXAlignment.Left
-Instance.new("UICorner", DropdownBtn).CornerRadius = UDim.new(0, 6)
+    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if not playerGui then
+        playerGui = LocalPlayer:WaitForChild("PlayerGui", 5)
+    end
+    return playerGui or workspace
+end
 
-local isOpen = false
-local PlayerList = Instance.new("ScrollingFrame")
-PlayerList.Parent = MiscPage
-PlayerList.Size = UDim2.new(1, 0, 0, 0)
-PlayerList.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
-PlayerList.Visible = false
-PlayerList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-Instance.new("UICorner", PlayerList).CornerRadius = UDim.new(0, 6)
-local layout = Instance.new("UIListLayout", PlayerList)
-layout.Padding = UDim.new(0, 4)
+local function createConsolePanel()
+    local parentTarget = getUiParent()
+    local existing = parentTarget:FindFirstChild("MM2CoinLogPanel")
+    if existing and existing:IsA("ScreenGui") then
+        existing:Destroy()
+    end
 
-DropdownBtn.MouseButton1Click:Connect(function()
-    isOpen = not isOpen
-    PlayerList.Visible = isOpen
-    TweenService:Create(PlayerList, TweenInfo.new(0.2), {Size = isOpen and UDim2.new(1, 0, 0, 120) or UDim2.new(1, 0, 0, 0)}):Play()
-    if isOpen then
-        for _, c in pairs(PlayerList:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
-        for _, p in pairs(Players:GetPlayers()) do
-            if p ~= LocalPlayer then
-                local btn = Instance.new("TextButton", PlayerList)
-                btn.Size = UDim2.new(1, 0, 0, 28)
-                btn.BackgroundColor3 = Color3.fromRGB(28, 28, 40)
-                btn.Text = "  " .. p.Name
-                btn.TextColor3 = Color3.fromRGB(220, 220, 240)
-                btn.Font = Enum.Font.GothamMedium
-                btn.TextSize = 11
-                btn.TextXAlignment = Enum.TextXAlignment.Left
-                btn.MouseButton1Click:Connect(function()
-                    selectedTarget = p
-                    DropdownBtn.Text = "  Alvo: " .. p.Name
-                    isOpen = false
-                    PlayerList.Visible = false
-                    TweenService:Create(PlayerList, TweenInfo.new(0.2), {Size = UDim2.new(1, 0, 0, 0)}):Play()
-                end)
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "MM2CoinLogPanel"
+    gui.ResetOnSpawn = false
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+    local frame = Instance.new("Frame")
+    frame.Name = "MainFrame"
+    frame.Size = UDim2.new(0, 460, 0, 290)
+    frame.Position = UDim2.new(0.5, -230, 0.5, -145)
+    frame.BackgroundColor3 = Color3.fromRGB(22, 24, 28)
+    frame.BorderSizePixel = 0
+    frame.Active = true
+    frame.Draggable = true
+    frame.Parent = gui
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = frame
+
+    local header = Instance.new("Frame")
+    header.Name = "Header"
+    header.Size = UDim2.new(1, 0, 0, 36)
+    header.BackgroundColor3 = Color3.fromRGB(32, 35, 41)
+    header.BorderSizePixel = 0
+    header.Parent = frame
+
+    local headerCorner = Instance.new("UICorner")
+    headerCorner.CornerRadius = UDim.new(0, 8)
+    headerCorner.Parent = header
+
+    local title = Instance.new("TextLabel")
+    title.Name = "Title"
+    title.Size = UDim2.new(1, -210, 1, 0)
+    title.Position = UDim2.new(0, 12, 0, 0)
+    title.BackgroundTransparency = 1
+    title.Text = "MM2 Coin Scanner Log"
+    title.TextColor3 = Color3.fromRGB(240, 244, 248)
+    title.TextSize = 14
+    title.Font = Enum.Font.GothamBold
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.Parent = header
+
+    local copyBtn = Instance.new("TextButton")
+    copyBtn.Name = "CopyButton"
+    copyBtn.Size = UDim2.new(0, 82, 0, 24)
+    copyBtn.Position = UDim2.new(1, -184, 0.5, -12)
+    copyBtn.BackgroundColor3 = Color3.fromRGB(46, 125, 50)
+    copyBtn.Text = "Copiar"
+    copyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    copyBtn.TextSize = 12
+    copyBtn.Font = Enum.Font.GothamBold
+    copyBtn.Parent = header
+
+    local clearBtn = Instance.new("TextButton")
+    clearBtn.Name = "ClearButton"
+    clearBtn.Size = UDim2.new(0, 56, 0, 24)
+    clearBtn.Position = UDim2.new(1, -96, 0.5, -12)
+    clearBtn.BackgroundColor3 = Color3.fromRGB(70, 76, 88)
+    clearBtn.Text = "Limpar"
+    clearBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    clearBtn.TextSize = 12
+    clearBtn.Font = Enum.Font.GothamBold
+    clearBtn.Parent = header
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Name = "CloseButton"
+    closeBtn.Size = UDim2.new(0, 28, 0, 24)
+    closeBtn.Position = UDim2.new(1, -34, 0.5, -12)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(150, 45, 45)
+    closeBtn.Text = "X"
+    closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    closeBtn.TextSize = 12
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.Parent = header
+
+    local status = Instance.new("TextLabel")
+    status.Name = "StatusLabel"
+    status.Size = UDim2.new(1, -24, 0, 20)
+    status.Position = UDim2.new(0, 12, 0, 40)
+    status.BackgroundTransparency = 1
+    status.Text = "Dica: toque em Copiar ou selecione o texto abaixo"
+    status.TextColor3 = Color3.fromRGB(165, 175, 190)
+    status.TextSize = 11
+    status.Font = Enum.Font.Gotham
+    status.TextXAlignment = Enum.TextXAlignment.Left
+    status.Parent = frame
+
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Name = "LogScroll"
+    scroll.Size = UDim2.new(1, -24, 1, -72)
+    scroll.Position = UDim2.new(0, 12, 0, 62)
+    scroll.BackgroundColor3 = Color3.fromRGB(14, 16, 20)
+    scroll.BorderSizePixel = 0
+    scroll.ScrollBarThickness = 6
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    scroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
+    scroll.Parent = frame
+
+    local box = Instance.new("TextBox")
+    box.Name = "LogTextBox"
+    box.Size = UDim2.new(1, -12, 0, 0)
+    box.Position = UDim2.new(0, 6, 0, 6)
+    box.AutomaticSize = Enum.AutomaticSize.XY
+    box.BackgroundTransparency = 1
+    box.ClearTextOnFocus = false
+    box.MultiLine = true
+    box.TextEditable = false
+    box.TextWrapped = false
+    box.TextXAlignment = Enum.TextXAlignment.Left
+    box.TextYAlignment = Enum.TextYAlignment.Top
+    box.TextColor3 = Color3.fromRGB(215, 225, 235)
+    box.TextSize = 11
+    box.Font = Enum.Font.Code
+    box.Text = ""
+    box.Parent = scroll
+
+    copyBtn.MouseButton1Click:Connect(function()
+        local ok = copyLogToClipboard()
+        if ok then
+            status.Text = "Copiado para a area de transferencia."
+        else
+            box:CaptureFocus()
+            status.Text = "setclipboard indisponivel; texto focado para copiar manual."
+        end
+    end)
+
+    clearBtn.MouseButton1Click:Connect(function()
+        table.clear(logLines)
+        box.Text = ""
+        status.Text = "Log limpo."
+    end)
+
+    closeBtn.MouseButton1Click:Connect(function()
+        gui:Destroy()
+    end)
+
+    local mounted = pcall(function()
+        gui.Parent = parentTarget
+    end)
+    if not mounted then
+        local fallback = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5)
+        if fallback then
+            gui.Parent = fallback
+        end
+    end
+
+    consoleTextBox = box
+    copyButton = copyBtn
+    statusLabel = status
+    refreshConsoleUi()
+end
+
+local function getRootPos(): Vector3?
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if root and root:IsA("BasePart") then
+        return root.Position
+    end
+    return nil
+end
+
+local function isCoinLikeName(name: string): boolean
+    local n = string.lower(name)
+    return string.find(n, "coin", 1, true) ~= nil
+        or string.find(n, "token", 1, true) ~= nil
+        or string.find(n, "candy", 1, true) ~= nil
+        or string.find(n, "beachball", 1, true) ~= nil
+end
+
+local function describeInstance(inst: Instance, rootPos: Vector3?): string
+    local part: BasePart? = nil
+    if inst:IsA("BasePart") then
+        part = inst
+    elseif inst:IsA("Model") then
+        part = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart")
+    end
+
+    local hasTouch = inst:FindFirstChildWhichIsA("TouchTransmitter", true) ~= nil
+    local distStr = "n/a"
+    if part and rootPos then
+        distStr = string.format("%.1f", (part.Position - rootPos).Magnitude)
+    end
+
+    local attrs = {}
+    for k, v in pairs(inst:GetAttributes()) do
+        table.insert(attrs, tostring(k) .. "=" .. tostring(v))
+    end
+    local attrStr = (#attrs > 0) and (" attrs={" .. table.concat(attrs, ", ") .. "}") or ""
+
+    return string.format(
+        "[%s] path=%s | touch=%s | dist=%s%s",
+        inst.ClassName,
+        inst:GetFullName(),
+        tostring(hasTouch),
+        distStr,
+        attrStr
+    )
+end
+
+local function runScan()
+    createConsolePanel()
+
+    local rootPos = getRootPos()
+    local parentCounts: { [string]: number } = {}
+    local nameCounts: { [string]: number } = {}
+    local printed = 0
+    local scanned = 0
+
+    logLine("=== MM2 COIN SCANNER: INICIO ===")
+
+    for _, desc in ipairs(workspace:GetDescendants()) do
+        scanned += 1
+        if scanned > ScannerConfig.MaxDescendants then
+            logLine("[WARN] Limite MaxDescendants atingido (" .. tostring(ScannerConfig.MaxDescendants) .. ").")
+            break
+        end
+
+        local matchedByName = isCoinLikeName(desc.Name)
+        local matchedByTouch = ScannerConfig.IncludeNonCoinHints and desc:IsA("TouchTransmitter")
+
+        if matchedByName or matchedByTouch then
+            local targetInst = matchedByTouch and (desc.Parent or desc) or desc
+            local parentName = targetInst.Parent and targetInst.Parent:GetFullName() or "nil"
+
+            nameCounts[targetInst.Name] = (nameCounts[targetInst.Name] or 0) + 1
+            parentCounts[parentName] = (parentCounts[parentName] or 0) + 1
+
+            if printed < ScannerConfig.MaxPrinted then
+                printed += 1
+                logLine(string.format("#%d %s", printed, describeInstance(targetInst, rootPos)))
             end
         end
     end
-end)
 
-createButton(MiscPage, "Teleport to Target", function()
-    if selectedTarget and selectedTarget.Character and selectedTarget.Character:FindFirstChild("HumanoidRootPart") then
-        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-            LocalPlayer.Character.HumanoidRootPart.CFrame = selectedTarget.Character.HumanoidRootPart.CFrame * CFrame.new(0, 3, 0)
-        end
+    logLine("--- RESUMO POR NOME ---")
+    for name, count in pairs(nameCounts) do
+        logLine(string.format("  nome='%s' -> %d ocorrencias", name, count))
     end
-end)
 
-local flingActive = false
-createButton(MiscPage, "Fling Target", function()
-    if not selectedTarget or not selectedTarget.Character then return end
-    flingActive = not flingActive
-    if flingActive then
-        task.spawn(function()
-            while flingActive do
-                RunService.Heartbeat:Wait()
-                if not selectedTarget or not selectedTarget.Character or not selectedTarget.Character:FindFirstChild("HumanoidRootPart") then flingActive = false break end
-                local myHrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-                if myHrp then myHrp.CFrame = selectedTarget.Character.HumanoidRootPart.CFrame end
-            end
-        end)
+    logLine("--- RESUMO POR PAI / CONTAINER ---")
+    for parentPath, count in pairs(parentCounts) do
+        logLine(string.format("  pai='%s' -> %d ocorrencias", parentPath, count))
     end
-end)
+
+    logLine(string.format("=== FIM (varridos=%d, impressos=%d) ===", scanned, printed))
+end
+
+runScan()

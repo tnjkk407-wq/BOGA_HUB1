@@ -1,22 +1,22 @@
--- mm2_coin_scanner.lua
--- Execute dentro do jogo (com rodada ativa) via Delta para descobrir o layout real de moedas
--- e exibir um painel flutuante com log e botao de copiar.
+-- mm2_coin_live_watch.lua
+-- Modo ao vivo: fica aberto, registra o que aparece e o que some/e coletado quando voce chega perto ou pega.
 
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 
-local ScannerConfig = {
-    MaxDescendants = 4000,     -- limite para evitar travar o cliente em mapas grandes
-    MaxPrinted = 40,           -- quantidade maxima de exemplos impressos por execucao
-    IncludeNonCoinHints = false, -- mude para true se quiser ver TouchTransmitter fora de "coin"
+local WatchConfig = {
+    MaxInitialScan = 25000,
+    MaxLogLines = 350,
+    NearbyRadius = 12, -- distancia em studs para anotar interacao proxima ao personagem
 }
 
 local logLines: { string } = {}
 local consoleTextBox: TextBox? = nil
-local copyButton: TextButton? = nil
 local statusLabel: TextLabel? = nil
+local activeConnections: { RBXScriptConnection } = {}
+local isWatching = false
 
 local function getFullLogText(): string
     return table.concat(logLines, "\n")
@@ -32,6 +32,9 @@ end
 local function logLine(msg: string)
     local line = tostring(msg)
     table.insert(logLines, line)
+    if #logLines > WatchConfig.MaxLogLines then
+        table.remove(logLines, 1)
+    end
     print(line)
     refreshConsoleUi()
 end
@@ -70,7 +73,7 @@ local function getUiParent(): Instance
     if okCore and core then
         local testOk = pcall(function()
             local folder = Instance.new("Folder")
-            folder.Name = "_DeltaLogProbe"
+            folder.Name = "_DeltaWatchProbe"
             folder.Parent = core
             folder:Destroy()
         end)
@@ -86,22 +89,151 @@ local function getUiParent(): Instance
     return playerGui or workspace
 end
 
+local function getRootPos(): Vector3?
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if root and root:IsA("BasePart") then
+        return root.Position
+    end
+    return nil
+end
+
+local function getPartPosition(inst: Instance): Vector3?
+    if inst:IsA("BasePart") then
+        return inst.Position
+    elseif inst:IsA("Model") then
+        local p = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart")
+        if p then
+            return p.Position
+        end
+    end
+    return nil
+end
+
+local function isCharacterDescendant(inst: Instance): boolean
+    for _, plr in ipairs(Players:GetPlayers()) do
+        local char = plr.Character
+        if char and inst:IsDescendantOf(char) then
+            return true
+        end
+    end
+    return false
+end
+
+local function isInterestingInstance(inst: Instance): boolean
+    if isCharacterDescendant(inst) then
+        return false
+    end
+    if inst:IsA("TouchTransmitter") then
+        return true
+    end
+    local n = string.lower(inst.Name)
+    return string.find(n, "coin", 1, true) ~= nil
+        or string.find(n, "token", 1, true) ~= nil
+        or string.find(n, "candy", 1, true) ~= nil
+        or string.find(n, "beachball", 1, true) ~= nil
+        or string.find(n, "gem", 1, true) ~= nil
+        or string.find(n, "cash", 1, true) ~= nil
+end
+
+local function stopWatching()
+    isWatching = false
+    for _, conn in ipairs(activeConnections) do
+        pcall(function()
+            conn:Disconnect()
+        end)
+    end
+    table.clear(activeConnections)
+    if statusLabel then
+        statusLabel.Text = "Monitor parado."
+    end
+end
+
+local function hookInstanceRemoval(inst: Instance)
+    local fullPath = inst:GetFullName()
+    local className = inst.ClassName
+
+    local conn: RBXScriptConnection? = nil
+    conn = inst.Destroying:Connect(function()
+        local rootPos = getRootPos()
+        local itemPos = getPartPosition(inst)
+        local distInfo = "n/a"
+        if rootPos and itemPos then
+            distInfo = string.format("%.1f", (itemPos - rootPos).Magnitude)
+        end
+        logLine(string.format("[REMOVIDO] [%s] path=%s | dist_player=%s", className, fullPath, distInfo))
+        if conn then
+            conn:Disconnect()
+        end
+    end)
+    table.insert(activeConnections, conn)
+end
+
+local function startWatching()
+    stopWatching()
+    isWatching = true
+
+    local rootPos = getRootPos()
+    local existingWatched = 0
+    local scanned = 0
+
+    logLine("=== LIVE WATCH: INICIADO ===")
+
+    for _, desc in ipairs(workspace:GetDescendants()) do
+        scanned += 1
+        if scanned > WatchConfig.MaxInitialScan then
+            logLine("[WARN] Limite inicial atingido (" .. tostring(WatchConfig.MaxInitialScan) .. "). Seguindo apenas com eventos novos.")
+            break
+        end
+
+        if isInterestingInstance(desc) then
+            existingWatched += 1
+            hookInstanceRemoval(desc)
+            if existingWatched <= 20 then
+                local pos = getPartPosition(desc)
+                local distStr = (pos and rootPos) and string.format("%.1f", (pos - rootPos).Magnitude) or "n/a"
+                logLine(string.format("[EXISTENTE] [%s] path=%s | dist=%s", desc.ClassName, desc:GetFullName(), distStr))
+            end
+        end
+    end
+
+    logLine(string.format("[RESUMO INICIAL] varridos=%d | observados_para_remocao=%d", scanned, existingWatched))
+
+    local addedConn = workspace.DescendantAdded:Connect(function(desc)
+        if not isWatching then
+            return
+        end
+        if isInterestingInstance(desc) then
+            hookInstanceRemoval(desc)
+            local pPos = getRootPos()
+            local oPos = getPartPosition(desc)
+            local distStr = (pPos and oPos) and string.format("%.1f", (oPos - pPos).Magnitude) or "n/a"
+            logLine(string.format("[NOVO] [%s] path=%s | dist=%s", desc.ClassName, desc:GetFullName(), distStr))
+        end
+    end)
+    table.insert(activeConnections, addedConn)
+
+    if statusLabel then
+        statusLabel.Text = "AO VIVO: va ate uma moeda e pegue para ver o log."
+    end
+end
+
 local function createConsolePanel()
     local parentTarget = getUiParent()
-    local existing = parentTarget:FindFirstChild("MM2CoinLogPanel")
+    local existing = parentTarget:FindFirstChild("MM2CoinLivePanel")
     if existing and existing:IsA("ScreenGui") then
         existing:Destroy()
     end
 
     local gui = Instance.new("ScreenGui")
-    gui.Name = "MM2CoinLogPanel"
+    gui.Name = "MM2CoinLivePanel"
     gui.ResetOnSpawn = false
     gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
     local frame = Instance.new("Frame")
     frame.Name = "MainFrame"
-    frame.Size = UDim2.new(0, 460, 0, 290)
-    frame.Position = UDim2.new(0.5, -230, 0.5, -145)
+    frame.Size = UDim2.new(0, 470, 0, 310)
+    frame.Position = UDim2.new(0.5, -235, 0.5, -155)
     frame.BackgroundColor3 = Color3.fromRGB(22, 24, 28)
     frame.BorderSizePixel = 0
     frame.Active = true
@@ -125,46 +257,57 @@ local function createConsolePanel()
 
     local title = Instance.new("TextLabel")
     title.Name = "Title"
-    title.Size = UDim2.new(1, -210, 1, 0)
+    title.Size = UDim2.new(1, -245, 1, 0)
     title.Position = UDim2.new(0, 12, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = "MM2 Coin Scanner Log"
+    title.Text = "MM2 Live Coin Watch"
     title.TextColor3 = Color3.fromRGB(240, 244, 248)
     title.TextSize = 14
     title.Font = Enum.Font.GothamBold
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.Parent = header
 
+    local toggleBtn = Instance.new("TextButton")
+    toggleBtn.Name = "ToggleButton"
+    toggleBtn.Size = UDim2.new(0, 68, 0, 24)
+    toggleBtn.Position = UDim2.new(1, -258, 0.5, -12)
+    toggleBtn.BackgroundColor3 = Color3.fromRGB(38, 98, 168)
+    toggleBtn.Text = "Parar"
+    toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    toggleBtn.TextSize = 11
+    toggleBtn.Font = Enum.Font.GothamBold
+    toggleBtn.Parent = header
+
     local copyBtn = Instance.new("TextButton")
     copyBtn.Name = "CopyButton"
-    copyBtn.Size = UDim2.new(0, 82, 0, 24)
+    copyBtn.Size = UDim2.new(0, 74, 0, 24)
     copyBtn.Position = UDim2.new(1, -184, 0.5, -12)
     copyBtn.BackgroundColor3 = Color3.fromRGB(46, 125, 50)
     copyBtn.Text = "Copiar"
     copyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    copyBtn.TextSize = 12
+    copyBtn.TextSize = 11
     copyBtn.Font = Enum.Font.GothamBold
     copyBtn.Parent = header
 
     local clearBtn = Instance.new("TextButton")
     clearBtn.Name = "ClearButton"
     clearBtn.Size = UDim2.new(0, 56, 0, 24)
-    clearBtn.Position = UDim2.new(1, -96, 0.5, -12)
+    clearBtn.Position = UDim2.new(1, -104, 0.5, -12)
     clearBtn.BackgroundColor3 = Color3.fromRGB(70, 76, 88)
     clearBtn.Text = "Limpar"
     clearBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    clearBtn.TextSize = 12
+    clearBtn.TextSize = 11
     clearBtn.Font = Enum.Font.GothamBold
     clearBtn.Parent = header
 
     local closeBtn = Instance.new("TextButton")
     closeBtn.Name = "CloseButton"
     closeBtn.Size = UDim2.new(0, 28, 0, 24)
-    closeBtn.Position = UDim2.new(1, -34, 0.5, -12)
+    closeBtn.Position = UDim2.new(1, -42, 0.5, -12)
     closeBtn.BackgroundColor3 = Color3.fromRGB(150, 45, 45)
     closeBtn.Text = "X"
     closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    closeBtn.TextSize = 12
+    closeBtn.TextSize = 11
     closeBtn.Font = Enum.Font.GothamBold
     closeBtn.Parent = header
 
@@ -173,7 +316,7 @@ local function createConsolePanel()
     status.Size = UDim2.new(1, -24, 0, 20)
     status.Position = UDim2.new(0, 12, 0, 40)
     status.BackgroundTransparency = 1
-    status.Text = "Dica: toque em Copiar ou selecione o texto abaixo"
+    status.Text = "Iniciando monitor ao vivo..."
     status.TextColor3 = Color3.fromRGB(165, 175, 190)
     status.TextSize = 11
     status.Font = Enum.Font.Gotham
@@ -209,6 +352,16 @@ local function createConsolePanel()
     box.Text = ""
     box.Parent = scroll
 
+    toggleBtn.MouseButton1Click:Connect(function()
+        if isWatching then
+            stopWatching()
+            toggleBtn.Text = "Ativar"
+        else
+            startWatching()
+            toggleBtn.Text = "Parar"
+        end
+    end)
+
     copyBtn.MouseButton1Click:Connect(function()
         local ok = copyLogToClipboard()
         if ok then
@@ -226,6 +379,7 @@ local function createConsolePanel()
     end)
 
     closeBtn.MouseButton1Click:Connect(function()
+        stopWatching()
         gui:Destroy()
     end)
 
@@ -240,104 +394,9 @@ local function createConsolePanel()
     end
 
     consoleTextBox = box
-    copyButton = copyBtn
     statusLabel = status
     refreshConsoleUi()
 end
 
-local function getRootPos(): Vector3?
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if root and root:IsA("BasePart") then
-        return root.Position
-    end
-    return nil
-end
-
-local function isCoinLikeName(name: string): boolean
-    local n = string.lower(name)
-    return string.find(n, "coin", 1, true) ~= nil
-        or string.find(n, "token", 1, true) ~= nil
-        or string.find(n, "candy", 1, true) ~= nil
-        or string.find(n, "beachball", 1, true) ~= nil
-end
-
-local function describeInstance(inst: Instance, rootPos: Vector3?): string
-    local part: BasePart? = nil
-    if inst:IsA("BasePart") then
-        part = inst
-    elseif inst:IsA("Model") then
-        part = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart")
-    end
-
-    local hasTouch = inst:FindFirstChildWhichIsA("TouchTransmitter", true) ~= nil
-    local distStr = "n/a"
-    if part and rootPos then
-        distStr = string.format("%.1f", (part.Position - rootPos).Magnitude)
-    end
-
-    local attrs = {}
-    for k, v in pairs(inst:GetAttributes()) do
-        table.insert(attrs, tostring(k) .. "=" .. tostring(v))
-    end
-    local attrStr = (#attrs > 0) and (" attrs={" .. table.concat(attrs, ", ") .. "}") or ""
-
-    return string.format(
-        "[%s] path=%s | touch=%s | dist=%s%s",
-        inst.ClassName,
-        inst:GetFullName(),
-        tostring(hasTouch),
-        distStr,
-        attrStr
-    )
-end
-
-local function runScan()
-    createConsolePanel()
-
-    local rootPos = getRootPos()
-    local parentCounts: { [string]: number } = {}
-    local nameCounts: { [string]: number } = {}
-    local printed = 0
-    local scanned = 0
-
-    logLine("=== MM2 COIN SCANNER: INICIO ===")
-
-    for _, desc in ipairs(workspace:GetDescendants()) do
-        scanned += 1
-        if scanned > ScannerConfig.MaxDescendants then
-            logLine("[WARN] Limite MaxDescendants atingido (" .. tostring(ScannerConfig.MaxDescendants) .. ").")
-            break
-        end
-
-        local matchedByName = isCoinLikeName(desc.Name)
-        local matchedByTouch = ScannerConfig.IncludeNonCoinHints and desc:IsA("TouchTransmitter")
-
-        if matchedByName or matchedByTouch then
-            local targetInst = matchedByTouch and (desc.Parent or desc) or desc
-            local parentName = targetInst.Parent and targetInst.Parent:GetFullName() or "nil"
-
-            nameCounts[targetInst.Name] = (nameCounts[targetInst.Name] or 0) + 1
-            parentCounts[parentName] = (parentCounts[parentName] or 0) + 1
-
-            if printed < ScannerConfig.MaxPrinted then
-                printed += 1
-                logLine(string.format("#%d %s", printed, describeInstance(targetInst, rootPos)))
-            end
-        end
-    end
-
-    logLine("--- RESUMO POR NOME ---")
-    for name, count in pairs(nameCounts) do
-        logLine(string.format("  nome='%s' -> %d ocorrencias", name, count))
-    end
-
-    logLine("--- RESUMO POR PAI / CONTAINER ---")
-    for parentPath, count in pairs(parentCounts) do
-        logLine(string.format("  pai='%s' -> %d ocorrencias", parentPath, count))
-    end
-
-    logLine(string.format("=== FIM (varridos=%d, impressos=%d) ===", scanned, printed))
-end
-
-runScan()
+createConsolePanel()
+startWatching()
